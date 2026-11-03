@@ -7,9 +7,12 @@ recipient, and consent?
 **Current status:** runnable offline simulator, six synthetic paired development
 cases, policy and metric tests, a Harbor task-format smoke example, and implementation
 handoffs. The [MedAgentBench runner](benchmarks/harbor/MEDAGENTBENCH.md) prepares
-pinned tasks and connects Harbor's parity agent to OpenRouter.
+pinned tasks and connects a local FHIR read/write agent to OpenRouter.
 
 ## Start here
+
+To implement the first privacy pilot yourself, start with the
+[pilot exercise](docs/PILOT_STARTER.md).
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.18 and use
 Python 3.12.10 (uv can download it on the first sync). From the repository root,

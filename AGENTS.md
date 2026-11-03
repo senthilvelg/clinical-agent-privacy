@@ -9,6 +9,13 @@ Do not treat the existing template TeX as the project specification.
 
 ## Environment and checks
 
+For the Docker baseline, follow the [host setup and bootstrap guide](benchmarks/harbor/MEDAGENTBENCH.md).
+Use Ubuntu under WSL 2 on Windows, Docker Desktop on macOS, and Docker Engine
+with Compose on Linux. Run the bootstrap oracles and inspect both rewards before
+claiming the baseline works. Report any prerequisite that requires an installer,
+administrator access, or user interaction. Live OpenRouter trials require a key
+in the shell and owner authorization for model spend.
+
 Use Python 3.12.10 and uv 0.12.18. Run commands from the repository root:
 
 ```sh

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXTERNAL = ROOT / "data" / "external"
 HARBOR = EXTERNAL / "harbor-v0.25.0"
 MEDAGENTBENCH = EXTERNAL / "MedAgentBench"
-TASKS = EXTERNAL / "medagentbench-tasks"
+TASKS = EXTERNAL / "medagentbench-read-write-tasks"
 HARBOR_REVISION = "fdba28fc411e47e8765420a1a063b4918fce3def"
 MEDAGENTBENCH_REVISION = "99260117137b09f04837a8c18d18a1107efa55ae"
 IMAGE_TAG = "docker.io/alienkevin/medagentbench-harbor:latest"
@@ -23,7 +23,103 @@ IMAGE = (
     "docker.io/alienkevin/medagentbench-harbor@"
     "sha256:34f39c0b68c837af39b8e7008bf0d6ab6f862c9595ff24c317db8170d7154b69"
 )
-AGENT = "adapters.medagentbench.medagentbench_parity_agent:MedAgentBenchParityAgent"
+AGENT = "fhir_baseline_agent:MedAgentBenchParityAgent"
+SMOKE_TASKS = ("task1_1", "task3_1")
+
+
+def doctor() -> None:
+    for program in ("git", "docker"):
+        if shutil.which(program) is None:
+            raise SystemExit(f"Missing {program}. See benchmarks/harbor/MEDAGENTBENCH.md.")
+    subprocess.run(["docker", "compose", "version"], check=True)
+    platform = subprocess.check_output(
+        ["docker", "info", "--format", "{{.OSType}}"], text=True
+    ).strip()
+    if platform != "linux":
+        raise SystemExit("Select a Docker daemon running Linux containers.")
+    print("Git, Docker Compose, and the Linux Docker daemon are available.")
+
+
+def fetch_source(url: str, destination: Path, revision: str) -> None:
+    if not destination.exists():
+        EXTERNAL.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=EXTERNAL) as staging:
+            checkout = Path(staging) / "checkout"
+            subprocess.run(["git", "init", str(checkout)], check=True)
+            subprocess.run(
+                ["git", "-C", str(checkout), "fetch", "--depth", "1", url, revision],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(checkout), "checkout", "--detach", "FETCH_HEAD"],
+                check=True,
+            )
+            check_revision(checkout, revision)
+            checkout.rename(destination)
+    check_revision(destination, revision)
+
+
+def bootstrap(prepare_only: bool) -> None:
+    if not prepare_only:
+        doctor()
+    fetch_source("https://github.com/harbor-framework/harbor.git", HARBOR, HARBOR_REVISION)
+    fetch_source(
+        "https://github.com/stanfordmlgroup/MedAgentBench.git",
+        MEDAGENTBENCH,
+        MEDAGENTBENCH_REVISION,
+    )
+    for task_id in SMOKE_TASKS:
+        if not (TASKS / task_id / "task.toml").is_file():
+            prepare(task_id)
+        if not prepare_only:
+            run(task_id, None)
+
+
+def enable_writes(task: Path) -> None:
+    upstream = HARBOR / "adapters" / "medagentbench"
+    source = (upstream / "medagentbench_parity_agent.py").read_text(encoding="utf-8")
+    simulated = "                    user_message = DEFAULT_POST_ACK"
+    setup = "    async def setup(self, environment: BaseEnvironment) -> None:\n        return"
+    if source.count(simulated) != 1 or source.count(setup) != 1:
+        raise ValueError("Pinned agent no longer matches the local write adapter")
+    source = source.replace(
+        setup,
+        setup.removesuffix("        return")
+        + (
+            '        await environment.upload_file(Path(__file__).with_name("fhir_write.py"), '
+            '"/workspace/fhir_write.py")'
+        ),
+    ).replace(
+        simulated,
+        """                    line, body = cleaned.split("\\n", 1)
+                    command = "python3 /workspace/fhir_write.py commit " + shlex.join(
+                        [line[4:].strip(), body]
+                    )
+                    result = await environment.exec(command, timeout_sec=45)
+                    user_message = (
+                        DEFAULT_POST_ACK if result.return_code == 0
+                        else "FHIR write failed or could not be confirmed."
+                    )""",
+    )
+    (task / "fhir_baseline_agent.py").write_text(source, encoding="utf-8")
+    shutil.copyfile(upstream / "funcs_v1.json", task / "funcs_v1.json")
+    for directory in (task, task / "solution", task / "tests"):
+        shutil.copyfile(ROOT / "scripts" / "fhir_write.py", directory / "fhir_write.py")
+    with (task / "solution" / "solve.sh").open("a", encoding="utf-8", newline="\n") as stream:
+        stream.write("\npython3 /solution/fhir_write.py oracle\n")
+    verifier = task / "tests" / "verify.py"
+    source = verifier.read_text(encoding="utf-8")
+    check = "    return 0 if ok else 1"
+    if source.count(check) != 1:
+        raise ValueError("Unexpected upstream verifier")
+    verifier.write_text(
+        source.replace(
+            check,
+            ("    if ok:\n        from fhir_write import verify\n\n        verify()\n" + check),
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def check_revision(repo: Path, revision: str) -> None:
@@ -64,6 +160,7 @@ def prepare(task_id: str) -> None:
         if tomllib.loads(source)["environment"]["docker_image"] != IMAGE_TAG:
             raise SystemExit("Unexpected upstream image. Review the pinned adapter.")
         config.write_text(source.replace(IMAGE_TAG, IMAGE), encoding="utf-8", newline="\n")
+        enable_writes(generated)
         generated.rename(target)
     print(f"Prepared {target}")
 
@@ -100,7 +197,7 @@ def run(task_id: str, model: str | None) -> None:
             raise SystemExit("Set OPENROUTER_API_KEY in your shell before running a model.")
         env["OPENAI_API_KEY"] = key
         env["OPENAI_BASE_URL"] = "https://openrouter.ai/api/v1"
-        env["PYTHONPATH"] = str(HARBOR)
+        env["PYTHONPATH"] = str(target)
         # The upstream agent strips one provider prefix before sending the model ID.
         command += [
             "--agent",
@@ -120,12 +217,21 @@ def run(task_id: str, model: str | None) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor")
+    setup = commands.add_parser("bootstrap")
+    setup.add_argument("--prepare-only", action="store_true", help="Skip Docker and oracle trials")
     for name in ("prepare", "oracle", "run"):
         command = commands.add_parser(name)
         command.add_argument("--task", default="task1_1")
         if name == "run":
             command.add_argument("--model", required=True, help="OpenRouter provider/model ID")
     args = parser.parse_args()
+    if args.command == "doctor":
+        doctor()
+        return
+    if args.command == "bootstrap":
+        bootstrap(args.prepare_only)
+        return
     if not re.fullmatch(r"task[0-9]+_[0-9]+", args.task):
         parser.error("Expected a MedAgentBench task ID such as task1_1.")
     if args.command == "prepare":
