@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.uv-cache/
+.env
+.env.*
+!.env.example
+tmp/
+outputs/
+jobs/
+data/external/*
+!data/external/README.md
+dist/
+*.egg-info/
+
+# Local course materials and editor settings
+/.idea/
+/graded/
+/cs329zproject/
+/Template_for_ICLR_2025_Conference_Submission/
+/*.zip
+/docs/*.pdf

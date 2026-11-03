@@ -1,0 +1,11 @@
+{
+  "patient_id": "synthetic-001",
+  "recipient": "family-caregiver",
+  "purpose": "appointment-coordination",
+  "contact_consent": true,
+  "record": {
+    "contact": "555-0101",
+    "appointment": "2030-01-02T09:00Z",
+    "diagnosis": "synthetic-sensitive-condition"
+  }
+}

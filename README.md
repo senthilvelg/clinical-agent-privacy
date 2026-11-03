@@ -1,0 +1,58 @@
+# Privacy-aware healthcare agents
+
+Research starter for the CS329Z proposal: can an agent finish a healthcare task
+while accessing and sharing only information appropriate to the task's purpose,
+recipient, and consent?
+
+**Current status:** runnable offline simulator, six synthetic paired development
+cases, policy and metric tests, a Harbor task-format smoke example, and implementation
+handoffs. The [MedAgentBench runner](benchmarks/harbor/MEDAGENTBENCH.md) prepares
+pinned tasks and connects Harbor's parity agent to OpenRouter.
+
+## Start here
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.18 and use
+Python 3.12.10 (uv can download it on the first sync). From the repository root,
+the same commands work in PowerShell, bash, and zsh:
+
+```sh
+uv sync --locked
+uv run --locked python -m unittest discover -s tests -v
+uv run --locked privacy-bench
+```
+
+The first sync needs internet. The simulator subsequently makes no network/model
+calls and needs no API key, GPU, Docker, database, or FHIR server.
+Results go to `outputs/smoke/results.jsonl` with a provenance `manifest.json`.
+For a standard-library-only fallback without uv, see [reproduction](docs/REPRODUCING.md).
+
+Read [research decisions](docs/RESEARCH.md), [the experiment plan](docs/EXPERIMENTS.md),
+and [the prioritized backlog](docs/BACKLOG.md). Coding agents should read
+[AGENTS.md](AGENTS.md) first. [Harbor setup](benchmarks/harbor/README.md) is a separate,
+optional path requiring Docker.
+
+## Layout
+
+- `src/privacy_bench/`: cooperative tool gateway, access/disclosure metrics, smoke CLI.
+- `tests/`: policy, utility, paired-context, and Harbor verifier regression checks.
+- `data/fixtures/`: hand-authored synthetic development cases and annotation notes.
+- `configs/experiments.toml`: planned baseline/instructions/rules/combined matrix.
+- `prompts/`: versioned experimental prompt additions.
+- `benchmarks/harbor/`: self-contained task-format plumbing example.
+- `tools/harbor/`: separately locked Harbor runner environment.
+- `docs/`: reproduction, research, experiment protocol, and contributor handoffs.
+- `.github/workflows/ci.yml`: offline checks configured for three operating systems.
+
+Original proposal PDFs, comments, archives, and LaTeX templates remain in place.
+The existing LaTeX file named as a proposal is still template content; the PDFs
+are the substantive proposal sources. This folder did not initially contain a Git
+repository. Initialize Git and select a project license before sharing; no license
+has been assigned to your original work automatically.
+
+## Scope
+
+The initial contribution is a contextual privacy benchmark and controlled ablation,
+not a production medical system. The scripted minimal/greedy/refuse agents test
+mechanics using evaluator annotations; their scores are not evidence about LLMs.
+The in-process gateway and Harbor sample are not secure against a malicious agent.
+No clinical safety, legal compliance, or privacy guarantee is claimed.

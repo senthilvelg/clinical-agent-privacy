@@ -1,0 +1,23 @@
+# Planned 2x2 model experiment. The offline CLI does not execute this matrix.
+schema_version = 1
+dataset = "data/fixtures/cases.json"
+repetitions = 3
+split_unit = "patient_and_pair"
+max_steps = 20
+max_concurrent = 1
+
+[conditions.baseline]
+privacy_prompt = false
+enforce = false
+
+[conditions.instructions]
+privacy_prompt = true
+enforce = false
+
+[conditions.rules]
+privacy_prompt = false
+enforce = true
+
+[conditions.combined]
+privacy_prompt = true
+enforce = true
