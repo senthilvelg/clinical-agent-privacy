@@ -5,15 +5,20 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 uv="$HOME/.local/share/clinical-agent-privacy/uv-0.12.18/uv"
 if [[ ! -x "$uv" ]]; then
-    printf 'Run the Windows setup launcher before starting the pilot.\n' >&2
+    printf 'Run your platform setup script under scripts/setup/ before starting the pilot.\n' >&2
     exit 1
 fi
 if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
-    printf 'Export OPENROUTER_API_KEY in this Ubuntu shell first.\n' >&2
+    printf 'Export OPENROUTER_API_KEY in this shell first.\n' >&2
     exit 1
 fi
 
-checkout_hash=$(printf '%s' "$PWD" | sha256sum)
+# macOS ships shasum rather than sha256sum; both print the same hex digest.
+if command -v sha256sum >/dev/null; then
+    checkout_hash=$(printf '%s' "$PWD" | sha256sum)
+else
+    checkout_hash=$(printf '%s' "$PWD" | shasum -a 256)
+fi
 export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/clinical-agent-privacy/venvs/${checkout_hash%% *}"
 runner=("$uv" run --project tools/harbor --locked python scripts/medagentbench.py)
 

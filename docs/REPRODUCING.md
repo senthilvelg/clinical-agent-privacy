@@ -31,9 +31,27 @@ tools, provisions pinned uv and Python, and runs both oracles. If your distro ha
 different name, pass `-Distro <name>`. The script prints a live-model command that
 uses the same Linux environment. Enter the key privately in Ubuntu as described below.
 
-Platform launchers live under `scripts/setup/`. Put future macOS and Linux
-launchers in `scripts/setup/macos/` and `scripts/setup/linux/`, respectively.
-Each launcher should call the shared benchmark runner in `scripts/medagentbench.py`.
+### macOS guided setup
+
+Install [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/)
+for your chip and launch it once. Give it at least 4 GiB of memory under
+**Settings → Resources**. Then run from the repo root:
+
+```bash
+bash scripts/setup/macos/setup-medagentbench.sh
+```
+
+The script asks you to retry until Docker Desktop answers in Linux container
+mode, installs pinned uv and Python under `~/.local/share/clinical-agent-privacy`
+without touching your PATH, and runs both oracles. On Apple silicon the pinned
+FHIR image may run emulated; if its container fails to start, enable Rosetta
+for x86_64/amd64 emulation in Docker Desktop settings and rerun. The script
+prints a live-model command that reuses the same environment. Enter the key
+privately as described below.
+
+Platform launchers live under `scripts/setup/`. Put a future Linux launcher in
+`scripts/setup/linux/`. Each launcher should call the shared benchmark runner
+in `scripts/medagentbench.py`.
 
 ### Host setup
 
@@ -137,14 +155,14 @@ Sources: [Harbor adapter at the pinned commit](https://github.com/harbor-framewo
 
 ### Record baseline results
 
-For a ten-task pilot after the Windows setup, run this in the Ubuntu shell
-where you exported the OpenRouter key:
+For a ten-task pilot after the platform setup script, run this in the shell
+where you exported the OpenRouter key (on Windows, the Ubuntu shell):
 
 ```bash
 bash scripts/run-medagentbench-pilot.sh
 ```
 
-The script uses the environment created by the Windows launcher and runs GPT-4o
+The script uses the environment created by the setup launcher and runs GPT-4o
 mini on the first task in each category. It prepares missing tasks and runs ten
 billable trials in sequence. Harbor saves one job per task.
 
