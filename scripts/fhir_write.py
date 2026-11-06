@@ -2,12 +2,29 @@
 
 import json
 import re
+import subprocess
 import sys
+import time
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 BASE = "http://127.0.0.1:8080/fhir/"
 RECEIPTS = Path("/workspace/fhir-writes.jsonl")
+
+
+def wait_until_ready():
+    subprocess.run(["bash", "/etc/profile.d/medagentbench_fhir.sh"], check=True, timeout=10)
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        try:
+            with urlopen(BASE + "metadata", timeout=2) as response:
+                if response.status == 200:
+                    return
+        except (URLError, TimeoutError):
+            pass
+        time.sleep(2)
+    raise TimeoutError("Local FHIR metadata endpoint did not respond within 180 seconds")
 
 
 def request(path, payload=None):
@@ -71,7 +88,9 @@ def verify():
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "commit":
+    if sys.argv[1] == "ready":
+        wait_until_ready()
+    elif sys.argv[1] == "commit":
         commit(sys.argv[2], json.loads(sys.argv[3]))
     elif sys.argv[1] == "oracle":
         for url, payload in submissions():

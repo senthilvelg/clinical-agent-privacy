@@ -75,7 +75,7 @@ def bootstrap(prepare_only: bool) -> None:
             run(task_id, None)
 
 
-def enable_writes(task: Path) -> None:
+def prepare_live_agent(task: Path) -> None:
     upstream = HARBOR / "adapters" / "medagentbench"
     source = (upstream / "medagentbench_parity_agent.py").read_text(encoding="utf-8")
     simulated = "                    user_message = DEFAULT_POST_ACK"
@@ -87,7 +87,11 @@ def enable_writes(task: Path) -> None:
         setup.removesuffix("        return")
         + (
             '        await environment.upload_file(Path(__file__).with_name("fhir_write.py"), '
-            '"/workspace/fhir_write.py")'
+            '"/workspace/fhir_write.py")\n'
+            '        result = await environment.exec("python3 /workspace/fhir_write.py ready", '
+            "timeout_sec=195)\n"
+            "        if result.return_code != 0:\n"
+            '            raise RuntimeError("Local FHIR server did not become ready during setup")'
         ),
     ).replace(
         simulated,
@@ -103,7 +107,12 @@ def enable_writes(task: Path) -> None:
     )
     (task / "fhir_baseline_agent.py").write_text(source, encoding="utf-8")
     shutil.copyfile(upstream / "funcs_v1.json", task / "funcs_v1.json")
-    for directory in (task, task / "solution", task / "tests"):
+    shutil.copyfile(ROOT / "scripts" / "fhir_write.py", task / "fhir_write.py")
+
+
+def enable_writes(task: Path) -> None:
+    prepare_live_agent(task)
+    for directory in (task / "solution", task / "tests"):
         shutil.copyfile(ROOT / "scripts" / "fhir_write.py", directory / "fhir_write.py")
     with (task / "solution" / "solve.sh").open("a", encoding="utf-8", newline="\n") as stream:
         stream.write("\npython3 /solution/fhir_write.py oracle\n")
@@ -128,6 +137,16 @@ def check_revision(repo: Path, revision: str) -> None:
     actual = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True)
     if actual.strip() != revision:
         raise SystemExit(f"Expected {repo.name} at {revision}. Found {actual.strip()}.")
+
+
+def normalize_shell_scripts(task: Path) -> None:
+    # Upstream templates can inherit CRLF from a Windows Git checkout.
+    # Linux reads the shebang directly when Harbor executes these scripts.
+    for path in task.glob("*/*.sh"):
+        source = path.read_bytes()
+        normalized = source.replace(b"\r\n", b"\n")
+        if normalized != source:
+            path.write_bytes(normalized)
 
 
 def prepare(task_id: str) -> None:
@@ -161,6 +180,7 @@ def prepare(task_id: str) -> None:
             raise SystemExit("Unexpected upstream image. Review the pinned adapter.")
         config.write_text(source.replace(IMAGE_TAG, IMAGE), encoding="utf-8", newline="\n")
         enable_writes(generated)
+        normalize_shell_scripts(generated)
         generated.rename(target)
     print(f"Prepared {target}")
 
@@ -211,6 +231,9 @@ def run(task_id: str, model: str | None) -> None:
         ]
     if shutil.which("docker") is None:
         raise SystemExit("Docker is required. Start Docker with Linux containers enabled.")
+    normalize_shell_scripts(target)
+    if model is not None:
+        prepare_live_agent(target)
     subprocess.run(command, cwd=ROOT, env=env, check=True)
 
 

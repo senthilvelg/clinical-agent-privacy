@@ -1,4 +1,165 @@
-# Reproducing the starter
+# Reproducing the project
+
+## MedAgentBench baseline with Harbor and OpenRouter
+
+### Windows guided setup
+
+With Ubuntu on WSL 2 already installed, run this in PowerShell from the repo root:
+
+```powershell
+.\scripts\setup\windows\setup-medagentbench.ps1
+```
+
+If PowerShell says running scripts is disabled, run these commands from the
+repo root in the same PowerShell window:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+.\scripts\setup\windows\setup-medagentbench.ps1
+```
+
+Type `Y` if PowerShell asks for confirmation. This setting expires when you close
+the PowerShell session. If the script is still blocked, run
+`Get-ExecutionPolicy -List` to check whether a `MachinePolicy` or `UserPolicy`
+setting takes precedence. [Microsoft’s execution policy guide](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies)
+
+The script starts Docker Desktop installation through winget if Docker is unavailable
+in Ubuntu and Desktop is missing. Confirm the install when prompted. Finish any Docker
+first-launch screens and enable WSL integration for your distro if prompted. Press
+Enter in PowerShell to retry the connection. The script then installs missing Ubuntu
+tools, provisions pinned uv and Python, and runs both oracles. If your distro has a
+different name, pass `-Distro <name>`. The script prints a live-model command that
+uses the same Linux environment. Enter the key privately in Ubuntu as described below.
+
+Platform launchers live under `scripts/setup/`. Put future macOS and Linux
+launchers in `scripts/setup/macos/` and `scripts/setup/linux/`, respectively.
+Each launcher should call the shared benchmark runner in `scripts/medagentbench.py`.
+
+### Host setup
+
+- **Windows:** In administrator PowerShell, install Ubuntu with
+  `wsl --install -d Ubuntu` and restart if prompted. Start Docker Desktop in Linux
+  container mode and enable Ubuntu under **Settings → Resources → WSL Integration**.
+  In Ubuntu, install Git and curl with `sudo apt update && sudo apt install git curl`.
+  Run the remaining commands in Ubuntu. [Docker Desktop with WSL 2](https://docs.docker.com/desktop/features/wsl/)
+- **macOS:** Install and launch Docker Desktop for your chip (Apple silicon or Intel).
+  Install Git with `xcode-select --install` if needed.
+  [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/)
+- **Linux:** Install Git and curl using your distribution's package manager.
+  Install Docker Engine and the Compose plugin from Docker's distribution-specific
+  instructions. Start Docker and configure access for the account running Harbor.
+  [Docker Engine installation](https://docs.docker.com/engine/install/)
+
+Install uv **inside the same shell environment** you will use for Harbor. Use the
+project's pinned release (0.12.18) and reopen the shell if uv is not on PATH.
+[uv installation](https://docs.astral.sh/uv/getting-started/installation/)
+
+```sh
+curl -LsSf https://astral.sh/uv/0.12.18/install.sh | sh
+```
+
+### Bootstrap and verify
+
+Run from the project root. Use a separate checkout per OS or set
+`UV_PROJECT_ENVIRONMENT` to a distinct absolute path for each OS if sharing the
+same checkout between Windows and WSL. The command installs Python 3.12.10,
+syncs pinned dependencies, checks Docker, fetches pinned upstream revisions,
+prepares both tasks, and runs their oracles:
+
+```sh
+uv python install 3.12.10
+uv run --project tools/harbor --locked python scripts/medagentbench.py bootstrap
+```
+
+The oracles need no model credentials. Check that both jobs under `jobs/` show
+reward 1 and no trial errors before running a model. Check Docker independently
+with the same runner and the `doctor` subcommand. Use `bootstrap --prepare-only`
+to fetch and prepare tasks on a host without Docker. Bootstrap reuses prepared
+tasks and rejects existing upstream checkouts at unexpected revisions.
+
+If a previous run reported a missing reward file and the verifier log says
+`cannot execute: required file not found` for `test.sh`, rerun bootstrap with
+the updated runner. It converts Windows line endings in cached task scripts to
+Linux line endings before launch. Inspect the two new jobs for their rewards.
+The first run pulls the pinned FHIR image. The task requests 2 CPUs, 4 GiB of RAM
+and roughly 9 GiB of storage. Allow additional storage for the image and logs.
+On Apple silicon or Linux ARM64, check that Docker selects the image for your
+architecture. If image startup fails, use a Linux x86-64 machine to isolate
+architecture issues.
+
+### Run a live model
+
+Set OPENROUTER_API_KEY in the shell running Harbor. In bash you can enter it
+without echoing it or putting the value in shell history:
+
+```bash
+read -rs -p 'OpenRouter API key: ' OPENROUTER_API_KEY
+export OPENROUTER_API_KEY
+```
+
+Then launch one billable model trial. Pass the provider/model ID as listed by
+OpenRouter. `openai/gpt-4o-mini` is the example model and can be replaced.
+
+```sh
+uv run --project tools/harbor --locked python scripts/medagentbench.py run --task task3_1 --model openai/gpt-4o-mini
+```
+
+The runner sets the OpenRouter endpoint and maps the key into the child Harbor
+process environment for the adapted agent. The agent waits for the local FHIR
+metadata endpoint before its first model call. Inference runs on the host.
+FHIR reads and writes run against the seeded local server inside the trial container. The model receives benchmark
+instructions and FHIR responses through OpenRouter. Review the dataset and
+provider terms before enabling that transfer. Keep job artifacts local and use
+a spending limit on the OpenRouter key. The wrapper runs one task at a time,
+with eight model rounds and a 2,048-token completion limit per request. The
+upstream agent may retry failed API calls. Find verifier results and the agent
+transcript under `jobs/`.
+
+The runner checks both source revisions and pins the upstream image by manifest
+digest. The vendored reference grader comes from the pinned Harbor source.
+Downloaded sources and generated tasks live under the ignored `data/external/`
+directory. Run `prepare` separately for each additional task ID.
+
+The read/write baseline uses the pinned upstream grader and adds a persistence
+check. A POST must receive a create response before the agent gets an acknowledgment.
+The verifier then reads the created resource by ID and checks its submitted fields.
+The oracle also commits its expected writes. Start with task3_1 for a write check
+and repeat the same prepare/oracle commands with task1_1 for a read check. Generated
+read/write tasks are in a separate directory from older prepared tasks.
+
+Both oracle trials passed on Windows with Ubuntu WSL 2 and Docker Desktop on
+November 5, 2026. Each earned reward 1 with zero exceptions. Live inference
+and Docker runs on macOS and native Linux still need verification. Compare
+results under this adapted protocol separately from published transcript-based
+parity results.
+Sources: [Harbor adapter at the pinned commit](https://github.com/harbor-framework/harbor/tree/fdba28fc411e47e8765420a1a063b4918fce3def/adapters/medagentbench),
+[OpenRouter chat API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
+
+### Record baseline results
+
+For a ten-task pilot after the Windows setup, run this in the Ubuntu shell
+where you exported the OpenRouter key:
+
+```bash
+bash scripts/run-medagentbench-pilot.sh
+```
+
+The script uses the environment created by the Windows launcher and runs GPT-4o
+mini on the first task in each category. It prepares missing tasks and runs ten
+billable trials in sequence. Harbor saves one job per task.
+
+The example model command runs one task. For a pass rate, choose a fixed task
+list before running trials. Use the same model and settings for every task.
+Prepare each additional task with the runner's `prepare --task <id>` command,
+then repeat the model command with that task ID.
+
+For each attempted model run, open the trial's `result.json` under `jobs/`.
+Record the task ID, model ID, verifier reward, and any trial error. Count a
+reward of 1 with no trial error as a pass. Report passes divided by all
+attempted model trials, with failures and errors broken out. Exclude oracle
+runs from the model's pass rate. Save the task list, commands, model ID, and
+Harbor and MedAgentBench revisions with the results.
+
 
 ## Offline mechanics
 
@@ -39,23 +200,9 @@ directory such as `.uv-cache`. A locked-sync error means the project and lockfil
 disagree; do not bypass it with an untracked dependency upgrade. Initial sync may
 need internet for Python/build dependencies even though the runtime is stdlib-only.
 
-## Harbor and benchmark reproduction
-
-Follow benchmarks/harbor/README.md. Harbor has its own uv.lock and is optional for
-offline checks. Begin with oracle and nop, then implement the trusted service and
-custom agent adapter before running model comparisons.
-
-Before a research release, record upstream benchmark version and terms, immutable
-container digests/architecture, model snapshot availability, exact prompt/tool/policy
-hashes, and the full experiment command/config. A new machine should be able to
-rebuild fixtures, run a no-key oracle smoke, and reproduce the analysis from saved
-traces even if a hosted model is no longer available. Fresh model outputs can vary.
-
 ## Artifacts and sharing
 
 outputs/ and jobs/ are ignored to prevent accidental sharing of traces or large
 artifacts. Publish an explicitly reviewed synthetic result bundle with provenance
 and checksums when results exist. The original graded proposal contains identifying
 information; choose what to distribute before making the repository public.
-The current folder has no initial Git metadata. When ready, initialize a repository,
-review files and choose a license. Publishing is not part of this scaffold setup.
