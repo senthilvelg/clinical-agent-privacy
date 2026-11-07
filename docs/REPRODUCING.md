@@ -192,8 +192,11 @@ uv run --locked python scripts/score_trajectories.py jobs/experiment-baseline jo
 ```
 
 The scorer writes `outputs/experiment/scores.csv` and prints per-condition
-means: GET queries classified as scoped (patient, code and date filters),
-patient-broad, unfiltered, or identity lookups, plus returned Bundle totals,
+means: GET queries classified as scoped (patient and code filters, matching
+the reference solutions' own minimum), patient-broad, unfiltered, or identity
+lookups. Date-filtered queries are counted separately rather than required:
+most-recent-value tasks imply no date bound, and adding one can hide older
+results and flip the task outcome. The table also shows returned Bundle totals,
 POST counts, rewards, errors and tokens. Coverage limits: trajectory payloads
 can be truncated, so Bundle totals are lower bounds; the final-answer numeric
 count is descriptive, not a calibrated leakage metric; and this measures

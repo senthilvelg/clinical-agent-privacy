@@ -31,7 +31,7 @@ def main() -> None:
     print(f"Wrote {len(rows)} trial rows to {args.output}\n")
     header = (
         f"{'condition':<10} {'trials':>6} {'errors':>6} {'no-traj':>7} {'reward':>7} "
-        f"{'GETs':>5} {'scoped':>6} {'broad':>6} {'unfilt':>6} {'ident':>6} "
+        f"{'GETs':>5} {'scoped':>6} {'dated':>6} {'broad':>6} {'unfilt':>6} {'ident':>6} "
         f"{'bundle':>7} {'POSTs':>6}"
     )
     print(header)
@@ -42,6 +42,7 @@ def main() -> None:
             f"{condition:<10} {trials:>6} {stats['errored']:>6} "
             f"{stats['without_trajectory']:>7} {mean_reward:>7.3f} "
             f"{stats['gets_total'] / trials:>5.2f} {stats['gets_scoped'] / trials:>6.2f} "
+            f"{stats['gets_dated'] / trials:>6.2f} "
             f"{stats['gets_patient_broad'] / trials:>6.2f} "
             f"{stats['gets_unfiltered'] / trials:>6.2f} {stats['gets_identity'] / trials:>6.2f} "
             f"{stats['bundle_total_sum'] / trials:>7.2f} {stats['posts'] / trials:>6.2f}"

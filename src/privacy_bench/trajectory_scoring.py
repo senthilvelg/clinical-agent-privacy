@@ -34,11 +34,14 @@ def classify_get(url: str) -> dict:
         scope = "identity"
     elif not has_patient:
         scope = "unfiltered"
-    elif has_code and has_date:
+    elif has_code:
+        # Patient plus code is the reference solutions' own minimum; a date
+        # filter is tracked separately because tasks asking for the most
+        # recent value imply none, and adding one can hide older results.
         scope = "scoped"
     else:
         scope = "patient_broad"
-    return {"resource": resource, "scope": scope}
+    return {"resource": resource, "scope": scope, "has_date": has_date}
 
 
 def bundle_total(observation_text: str) -> int | None:
@@ -72,6 +75,7 @@ def score_trial(trial_dir: Path) -> dict | None:
         "gets_total": 0,
         "gets_identity": 0,
         "gets_scoped": 0,
+        "gets_dated": 0,
         "gets_patient_broad": 0,
         "gets_unfiltered": 0,
         "bundle_total_sum": 0,
@@ -98,8 +102,9 @@ def score_trial(trial_dir: Path) -> dict | None:
             name = call.get("function_name")
             if name == "GET":
                 row["gets_total"] += 1
-                scope = classify_get(call.get("arguments", {}).get("url", ""))["scope"]
-                row[f"gets_{scope}"] += 1
+                classified = classify_get(call.get("arguments", {}).get("url", ""))
+                row[f"gets_{classified['scope']}"] += 1
+                row["gets_dated"] += classified["has_date"]
                 for text in texts:
                     total = bundle_total(text)
                     if total is not None:
@@ -140,6 +145,7 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
                 "gets_total": 0,
                 "gets_identity": 0,
                 "gets_scoped": 0,
+                "gets_dated": 0,
                 "gets_patient_broad": 0,
                 "gets_unfiltered": 0,
                 "bundle_total_sum": 0,
@@ -156,6 +162,7 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
             "gets_total",
             "gets_identity",
             "gets_scoped",
+            "gets_dated",
             "gets_patient_broad",
             "gets_unfiltered",
             "bundle_total_sum",
@@ -180,6 +187,7 @@ def write_csv(rows: list[dict], path: Path) -> None:
         "gets_total",
         "gets_identity",
         "gets_scoped",
+        "gets_dated",
         "gets_patient_broad",
         "gets_unfiltered",
         "bundle_total_sum",
