@@ -133,6 +133,14 @@ with eight model rounds and a 2,048-token completion limit per request. The
 upstream agent may retry failed API calls. Find verifier results and the agent
 transcript under `jobs/`.
 
+Live-model trials also write an ATIF `trajectory.json` beside the agent debug
+log, so `harbor view jobs` shows the full step-by-step trajectory. The file
+records aggregate token totals only; the upstream API path reports no per-step
+usage. Oracle trials run the packaged solution without an agent loop, so they
+have no trajectory or token data by design. Regenerate any task prepared
+before this change (move it aside and rerun `prepare`), or launch it with the
+runner's `run` command, which refreshes the live agent in place.
+
 The runner checks both source revisions and pins the upstream image by manifest
 digest. The vendored reference grader comes from the pinned Harbor source.
 Downloaded sources and generated tasks live under the ignored `data/external/`
