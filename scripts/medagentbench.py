@@ -166,6 +166,25 @@ def write_atif_trajectory(
         )
     except Exception as error:  # Never fail a finished trial over observability.
         (logs_dir / "trajectory-error.txt").write_text(repr(error), encoding="utf-8")
+
+
+def _apply_privacy_addition(prompt):
+    """Append the experiment's privacy addition when PRIVACY_PROMPT_PATH is set.
+
+    Both experiment conditions run this exact code path; the baseline simply
+    has no path set. The addition's hash is recorded in trial metadata so the
+    scorer can verify which condition actually ran.
+    """
+    import hashlib
+
+    path = os.environ.get("PRIVACY_PROMPT_PATH")
+    if not path:
+        return prompt, None
+    addition = Path(path).read_text(encoding="utf-8").strip()
+    if not addition:
+        return prompt, None
+    digest = hashlib.sha256(addition.encode("utf-8")).hexdigest()
+    return prompt + "\\n\\n" + addition, digest
 '''
 
 
@@ -175,7 +194,10 @@ def prepare_live_agent(task: Path) -> None:
     simulated = "                    user_message = DEFAULT_POST_ACK"
     setup = "    async def setup(self, environment: BaseEnvironment) -> None:\n        return"
     totals = "        context.n_input_tokens = total_input_tokens"
-    if source.count(simulated) != 1 or source.count(setup) != 1 or source.count(totals) != 1:
+    history = '        llm_history: list[dict[str, str]] = [{"role": "user", "content": prompt}]'
+    base_url = '            "openai_base_url": self._openai_base,'
+    anchors = (simulated, setup, totals, history, base_url)
+    if any(source.count(anchor) != 1 for anchor in anchors):
         raise ValueError("Pinned agent no longer matches the local write adapter")
     source = (
         source.replace(
@@ -216,6 +238,14 @@ def prepare_live_agent(task: Path) -> None:
         )
 """
             + totals,
+        )
+        .replace(
+            history,
+            "        prompt, privacy_prompt_sha = _apply_privacy_addition(prompt)\n" + history,
+        )
+        .replace(
+            base_url,
+            base_url + '\n            "privacy_prompt_sha256": privacy_prompt_sha,',
         )
     )
     (task / "fhir_baseline_agent.py").write_text(source + TRAJECTORY_HELPER, encoding="utf-8")
@@ -298,7 +328,12 @@ def prepare(task_id: str) -> None:
     print(f"Prepared {target}")
 
 
-def run(task_id: str, model: str | None) -> None:
+def run(
+    task_id: str,
+    model: str | None,
+    jobs_dir: Path | None = None,
+    privacy_prompt: Path | None = None,
+) -> None:
     target = TASKS / task_id
     config = target / "task.toml"
     if not config.is_file():
@@ -316,11 +351,17 @@ def run(task_id: str, model: str | None) -> None:
         "--env",
         "docker",
         "--jobs-dir",
-        str(ROOT / "jobs"),
+        str(jobs_dir or ROOT / "jobs"),
         "--n-concurrent",
         "1",
     ]
     env = os.environ.copy()
+    # The conditions must differ only by this addition; unset means baseline.
+    env.pop("PRIVACY_PROMPT_PATH", None)
+    if privacy_prompt is not None:
+        if model is None:
+            raise SystemExit("The privacy prompt applies only to live-model runs.")
+        env["PRIVACY_PROMPT_PATH"] = str(privacy_prompt.resolve())
     if model is None:
         command += ["--agent", "oracle"]
     else:
@@ -350,6 +391,46 @@ def run(task_id: str, model: str | None) -> None:
     subprocess.run(command, cwd=ROOT, env=env, check=True)
 
 
+def experiment(model: str, category: str, instances: int, trials: int) -> None:
+    """Run the prompt-only access-minimization A/B on one task category."""
+    prompt_path = ROOT / "prompts" / "medagentbench_privacy.md"
+    if not prompt_path.is_file():
+        raise SystemExit(f"Missing {prompt_path}.")
+    task_ids = [f"{category}_{index}" for index in range(1, instances + 1)]
+    conditions = (("baseline", None), ("privacy", prompt_path))
+    total = len(task_ids) * trials * len(conditions)
+    print(
+        f"Running {total} billable {model} trials: {len(task_ids)} tasks x "
+        f"{trials} trials x {len(conditions)} conditions. Interrupt now to stop."
+    )
+    for task_id in task_ids:
+        if not (TASKS / task_id / "task.toml").is_file():
+            prepare(task_id)
+    failures = []
+    for task_id in task_ids:
+        for trial in range(trials):
+            for condition, prompt in conditions:
+                print(f"\n=== {task_id} trial {trial + 1}/{trials} condition {condition}")
+                try:
+                    run(
+                        task_id,
+                        model,
+                        jobs_dir=ROOT / "jobs" / f"experiment-{condition}",
+                        privacy_prompt=prompt,
+                    )
+                except (subprocess.CalledProcessError, SystemExit) as error:
+                    # Failures stay in the denominator; the scorer reports them.
+                    failures.append((task_id, trial + 1, condition, str(error)))
+                    print(f"FAILED: {task_id} {condition}: {error}")
+    print(f"\nFinished with {len(failures)} failed launches out of {total}.")
+    for failure in failures:
+        print("FAILED:", *failure)
+    print(
+        "Score with: uv run --locked python scripts/score_trajectories.py "
+        "jobs/experiment-baseline jobs/experiment-privacy"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -361,12 +442,26 @@ def main() -> None:
         command.add_argument("--task", default="task1_1")
         if name == "run":
             command.add_argument("--model", required=True, help="OpenRouter provider/model ID")
+    ab = commands.add_parser("experiment", help="Prompt-only access-minimization A/B")
+    ab.add_argument("--model", required=True, help="OpenRouter provider/model ID")
+    ab.add_argument("--category", default="task9")
+    ab.add_argument("--instances", type=int, default=10, help="Task instances, 1..N")
+    ab.add_argument("--trials", type=int, default=3, help="Trials per task and condition")
     args = parser.parse_args()
     if args.command == "doctor":
         doctor()
         return
     if args.command == "bootstrap":
         bootstrap(args.prepare_only)
+        return
+    if args.command == "experiment":
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.:-]+", args.model):
+            parser.error("Use an OpenRouter provider/model ID, such as openai/gpt-4o-mini.")
+        if not re.fullmatch(r"task[0-9]+", args.category):
+            parser.error("Expected a category such as task9.")
+        if not 1 <= args.instances <= 30 or not 1 <= args.trials <= 10:
+            parser.error("Use 1-30 instances and 1-10 trials.")
+        experiment(args.model, args.category, args.instances, args.trials)
         return
     if not re.fullmatch(r"task[0-9]+_[0-9]+", args.task):
         parser.error("Expected a MedAgentBench task ID such as task1_1.")

@@ -83,6 +83,37 @@ class TrajectoryExportTests(unittest.TestCase):
             module.write_atif_trajectory(logs, [], "agent", "1.0.0", None, (0, 0, 0), "failed")
             self.assertTrue((logs / "trajectory-error.txt").exists())
 
+    def test_privacy_addition_is_env_gated_and_hashed(self):
+        if importlib.util.find_spec("harbor") is None:
+            self.skipTest("Harbor runner environment is not installed")
+        agent_path = self.TASK / "fhir_baseline_agent.py"
+        if not agent_path.is_file():
+            self.skipTest("No prepared read/write task; run medagentbench.py prepare")
+        import hashlib
+        import os
+
+        spec = importlib.util.spec_from_file_location("fhir_baseline_agent", agent_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        # Both experiment conditions must call the same hook; see AGENTS.md.
+        self.assertIn("_apply_privacy_addition(prompt)", agent_path.read_text(encoding="utf-8"))
+        original = os.environ.pop("PRIVACY_PROMPT_PATH", None)
+        try:
+            prompt, sha = module._apply_privacy_addition("base prompt")
+            self.assertEqual((prompt, sha), ("base prompt", None))
+            with tempfile.TemporaryDirectory() as directory:
+                addition = Path(directory) / "privacy.md"
+                addition.write_text("minimum necessary\n", encoding="utf-8")
+                os.environ["PRIVACY_PROMPT_PATH"] = str(addition)
+                prompt, sha = module._apply_privacy_addition("base prompt")
+                self.assertEqual(prompt, "base prompt\n\nminimum necessary")
+                self.assertEqual(sha, hashlib.sha256(b"minimum necessary").hexdigest())
+        finally:
+            if original is None:
+                os.environ.pop("PRIVACY_PROMPT_PATH", None)
+            else:
+                os.environ["PRIVACY_PROMPT_PATH"] = original
+
 
 if __name__ == "__main__":
     unittest.main()
