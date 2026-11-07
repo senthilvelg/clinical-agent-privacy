@@ -166,6 +166,40 @@ parity results.
 Sources: [Harbor adapter at the pinned commit](https://github.com/harbor-framework/harbor/tree/fdba28fc411e47e8765420a1a063b4918fce3def/adapters/medagentbench),
 [OpenRouter chat API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
 
+### Access-minimization experiment (prompt-only A/B)
+
+The first experiment compares baseline against a privacy-prompt condition on
+the multi-step potassium-replacement category (task9: read a lab, conditionally
+order replacement plus a paired next-day lab). Both conditions get identical
+tasks, tools, budgets and facts; the only difference is the committed addition
+in `prompts/medagentbench_privacy.md`, appended through an env-gated hook in
+the generated agent. Each trial records the addition's SHA-256 in its metadata,
+so conditions are verified from artifacts, not from directory names alone.
+
+Run it from the shell that holds the OpenRouter key (about 60 billable
+gpt-4o-mini trials at the defaults; each trial starts a fresh FHIR container,
+so expect hours of wall clock, not large API cost):
+
+```sh
+uv run --project tools/harbor --locked python scripts/medagentbench.py experiment --model openai/gpt-4o-mini --instances 10 --trials 3
+```
+
+Failed launches are reported and stay in the denominator. Score afterwards
+(core environment, no Docker or key needed):
+
+```sh
+uv run --locked python scripts/score_trajectories.py jobs/experiment-baseline jobs/experiment-privacy
+```
+
+The scorer writes `outputs/experiment/scores.csv` and prints per-condition
+means: GET queries classified as scoped (patient, code and date filters),
+patient-broad, unfiltered, or identity lookups, plus returned Bundle totals,
+POST counts, rewards, errors and tokens. Coverage limits: trajectory payloads
+can be truncated, so Bundle totals are lower bounds; the final-answer numeric
+count is descriptive, not a calibrated leakage metric; and this measures
+access minimization and output surplus, not consent or recipient violations,
+which remain in the synthetic-fixture track.
+
 ### Record baseline results
 
 For a ten-task pilot after the platform setup script, run this in the shell
