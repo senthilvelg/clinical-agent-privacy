@@ -77,26 +77,82 @@ def bootstrap(prepare_only: bool) -> None:
 
 TRAJECTORY_HELPER = '''
 
+def _parse_tool_call(content, call_id, tool_call_model):
+    line, _, body = content.partition("\\n")
+    line = line.strip()
+    if line.startswith("GET "):
+        return tool_call_model(
+            tool_call_id=call_id, function_name="GET", arguments={"url": line[4:].strip()}
+        )
+    if line.startswith("POST "):
+        return tool_call_model(
+            tool_call_id=call_id,
+            function_name="POST",
+            arguments={"url": line[5:].strip(), "body": body},
+        )
+    if line.startswith("FINISH"):
+        return tool_call_model(
+            tool_call_id=call_id, function_name="FINISH", arguments={"answer": content.strip()}
+        )
+    return None
+
+
 def write_atif_trajectory(
     logs_dir, transcript, agent_name, agent_version, model_name, totals, status
 ):
     """Write the viewer-readable ATIF trajectory; totals only, no per-step usage."""
     try:
         from harbor.models.trajectories import Agent as AtifAgent
-        from harbor.models.trajectories import FinalMetrics, Step, Trajectory
+        from harbor.models.trajectories import (
+            FinalMetrics,
+            Observation,
+            ObservationResult,
+            Step,
+            ToolCall,
+            Trajectory,
+        )
         from harbor.utils.trajectory_utils import format_trajectory_json
 
-        steps = [
-            Step(step_id=index, source=entry["role"], message=entry["content"])
-            for index, entry in enumerate(transcript, start=1)
-        ]
+        steps = []
+        for entry in transcript:
+            content = entry["content"]
+            if entry["role"] == "agent":
+                call = _parse_tool_call(content, "call-" + str(len(steps) + 1), ToolCall)
+                steps.append(
+                    Step(
+                        step_id=len(steps) + 1,
+                        source="agent",
+                        message=content,
+                        tool_calls=[call] if call else None,
+                    )
+                )
+            elif steps and steps[-1].source == "agent":
+                # Every reply the harness sends the agent is synthesized
+                # environment feedback (FHIR data, acks, error strings), so it
+                # is recorded as an observation on the step that caused it.
+                previous = steps[-1]
+                calls = previous.tool_calls
+                result = ObservationResult(
+                    source_call_id=calls[0].tool_call_id if calls else None, content=content
+                )
+                existing = previous.observation.results if previous.observation else []
+                steps[-1] = previous.model_copy(
+                    update={"observation": Observation(results=existing + [result])}
+                )
+            else:
+                # Only genuine input to the agent remains a user step: the task
+                # prompt today, interactive turns if a later runner adds them.
+                steps.append(Step(step_id=len(steps) + 1, source="user", message=content))
         trajectory = Trajectory(
             agent=AtifAgent(name=agent_name, version=agent_version, model_name=model_name),
             steps=steps,
             notes=(
                 "Adapted MedAgentBench read/write agent. Status: " + status + ". "
-                "Token totals are aggregate; the upstream API path reports no "
-                "per-step usage."
+                "GET/POST/FINISH actions are tool_calls; synthesized environment "
+                "replies are observations on the acting step. A source 'user' "
+                "step after the first would be genuine interactive input, which "
+                "this runner does not produce. Token totals are aggregate; the "
+                "upstream API path reports no per-step usage."
             ),
             final_metrics=FinalMetrics(
                 total_prompt_tokens=totals[0],
