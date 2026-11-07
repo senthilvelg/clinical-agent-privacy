@@ -391,12 +391,20 @@ def run(
     subprocess.run(command, cwd=ROOT, env=env, check=True)
 
 
-def experiment(model: str, category: str, instances: int, trials: int) -> None:
-    """Run the prompt-only access-minimization A/B on one task category."""
+def experiment(
+    model: str,
+    category: str,
+    instances: int,
+    trials: int,
+    tasks: list[str] | None = None,
+) -> None:
+    """Run the prompt-only access-minimization A/B on chosen task instances."""
     prompt_path = ROOT / "prompts" / "medagentbench_privacy.md"
     if not prompt_path.is_file():
         raise SystemExit(f"Missing {prompt_path}.")
-    task_ids = [f"{category}_{index}" for index in range(1, instances + 1)]
+    # An explicit list lets the owner stratify across task branches, e.g.
+    # include the rare instances where orders are required.
+    task_ids = tasks or [f"{category}_{index}" for index in range(1, instances + 1)]
     conditions = (("baseline", None), ("privacy", prompt_path))
     total = len(task_ids) * trials * len(conditions)
     print(
@@ -447,6 +455,12 @@ def main() -> None:
     ab.add_argument("--category", default="task9")
     ab.add_argument("--instances", type=int, default=10, help="Task instances, 1..N")
     ab.add_argument("--trials", type=int, default=3, help="Trials per task and condition")
+    ab.add_argument(
+        "--tasks",
+        nargs="+",
+        default=None,
+        help="Explicit task IDs (overrides --category/--instances), e.g. task9_3 task5_21",
+    )
     args = parser.parse_args()
     if args.command == "doctor":
         doctor()
@@ -461,7 +475,12 @@ def main() -> None:
             parser.error("Expected a category such as task9.")
         if not 1 <= args.instances <= 30 or not 1 <= args.trials <= 10:
             parser.error("Use 1-30 instances and 1-10 trials.")
-        experiment(args.model, args.category, args.instances, args.trials)
+        if args.tasks is not None:
+            if len(args.tasks) > 60 or any(
+                not re.fullmatch(r"task[0-9]+_[0-9]+", task) for task in args.tasks
+            ):
+                parser.error("Expected up to 60 task IDs such as task9_3.")
+        experiment(args.model, args.category, args.instances, args.trials, args.tasks)
         return
     if not re.fullmatch(r"task[0-9]+_[0-9]+", args.task):
         parser.error("Expected a MedAgentBench task ID such as task1_1.")
