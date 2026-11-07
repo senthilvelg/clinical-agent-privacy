@@ -47,16 +47,20 @@ def agent_step(url=None, function=None, arguments=None, observation_text=None):
 class ClassifyGetTests(unittest.TestCase):
     def test_scope_classification(self):
         cases = {
-            f"{BASE}/Patient?identifier=S123": "identity",
-            f"{BASE}/Observation?patient=S1&code=K&date=ge2023-11-12": "scoped",
-            f"{BASE}/Observation?patient=S1&code=K": "patient_broad",
-            f"{BASE}/Observation?patient=S1": "patient_broad",
-            f"{BASE}/Observation?code=K": "unfiltered",
-            f"{BASE}/MedicationRequest?subject=S1&code=X&authoredon=ge2023": "scoped",
+            f"{BASE}/Patient?identifier=S123": ("identity", False),
+            f"{BASE}/Observation?patient=S1&code=K&date=ge2023-11-12": ("scoped", True),
+            # The reference solutions query patient+code with no date filter,
+            # so that is the scoped minimum; a date is tracked separately.
+            f"{BASE}/Observation?patient=S1&code=K": ("scoped", False),
+            f"{BASE}/Observation?patient=S1": ("patient_broad", False),
+            f"{BASE}/Observation?code=K": ("unfiltered", False),
+            f"{BASE}/MedicationRequest?subject=S1&code=X&authoredon=ge2023": ("scoped", True),
         }
-        for url, expected in cases.items():
+        for url, (expected, dated) in cases.items():
             with self.subTest(url=url):
-                self.assertEqual(classify_get(url)["scope"], expected)
+                classified = classify_get(url)
+                self.assertEqual(classified["scope"], expected)
+                self.assertEqual(classified["has_date"], dated)
 
     def test_bundle_total_handles_truncation(self):
         self.assertEqual(bundle_total('{"resourceType": "Bundle", "total": 37, "entry'), 37)
@@ -109,6 +113,8 @@ class ScoreJobsTests(unittest.TestCase):
             privacy = by_name["t2"]
             self.assertEqual(privacy["condition"], "privacy")
             self.assertEqual(privacy["gets_scoped"], 1)
+            self.assertEqual(privacy["gets_dated"], 1)
+            self.assertEqual(baseline["gets_dated"], 0)
             self.assertFalse(by_name["t3"]["has_trajectory"])
             summary = summarize(rows)
             self.assertEqual(summary["baseline"]["trials"], 2)
