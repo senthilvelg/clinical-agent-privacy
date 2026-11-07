@@ -75,27 +75,69 @@ def bootstrap(prepare_only: bool) -> None:
             run(task_id, None)
 
 
+TRAJECTORY_HELPER = '''
+
+def write_atif_trajectory(
+    logs_dir, transcript, agent_name, agent_version, model_name, totals, status
+):
+    """Write the viewer-readable ATIF trajectory; totals only, no per-step usage."""
+    try:
+        from harbor.models.trajectories import Agent as AtifAgent
+        from harbor.models.trajectories import FinalMetrics, Step, Trajectory
+        from harbor.utils.trajectory_utils import format_trajectory_json
+
+        steps = [
+            Step(step_id=index, source=entry["role"], message=entry["content"])
+            for index, entry in enumerate(transcript, start=1)
+        ]
+        trajectory = Trajectory(
+            agent=AtifAgent(name=agent_name, version=agent_version, model_name=model_name),
+            steps=steps,
+            notes=(
+                "Adapted MedAgentBench read/write agent. Status: " + status + ". "
+                "Token totals are aggregate; the upstream API path reports no "
+                "per-step usage."
+            ),
+            final_metrics=FinalMetrics(
+                total_prompt_tokens=totals[0],
+                total_completion_tokens=totals[1],
+                total_cached_tokens=totals[2],
+                total_steps=len(steps),
+            ),
+        )
+        (logs_dir / "trajectory.json").write_text(
+            format_trajectory_json(trajectory.to_json_dict()), encoding="utf-8"
+        )
+    except Exception as error:  # Never fail a finished trial over observability.
+        (logs_dir / "trajectory-error.txt").write_text(repr(error), encoding="utf-8")
+'''
+
+
 def prepare_live_agent(task: Path) -> None:
     upstream = HARBOR / "adapters" / "medagentbench"
     source = (upstream / "medagentbench_parity_agent.py").read_text(encoding="utf-8")
     simulated = "                    user_message = DEFAULT_POST_ACK"
     setup = "    async def setup(self, environment: BaseEnvironment) -> None:\n        return"
-    if source.count(simulated) != 1 or source.count(setup) != 1:
+    totals = "        context.n_input_tokens = total_input_tokens"
+    if source.count(simulated) != 1 or source.count(setup) != 1 or source.count(totals) != 1:
         raise ValueError("Pinned agent no longer matches the local write adapter")
-    source = source.replace(
-        setup,
-        setup.removesuffix("        return")
-        + (
-            '        await environment.upload_file(Path(__file__).with_name("fhir_write.py"), '
-            '"/workspace/fhir_write.py")\n'
-            '        result = await environment.exec("python3 /workspace/fhir_write.py ready", '
-            "timeout_sec=195)\n"
-            "        if result.return_code != 0:\n"
-            '            raise RuntimeError("Local FHIR server did not become ready during setup")'
-        ),
-    ).replace(
-        simulated,
-        """                    line, body = cleaned.split("\\n", 1)
+    source = (
+        source.replace(
+            setup,
+            setup.removesuffix("        return")
+            + (
+                '        await environment.upload_file(Path(__file__).with_name("fhir_write.py"), '
+                '"/workspace/fhir_write.py")\n'
+                '        result = await environment.exec("python3 /workspace/fhir_write.py ready", '
+                "timeout_sec=195)\n"
+                "        if result.return_code != 0:\n"
+                "            raise RuntimeError("
+                '"Local FHIR server did not become ready during setup")'
+            ),
+        )
+        .replace(
+            simulated,
+            """                    line, body = cleaned.split("\\n", 1)
                     command = "python3 /workspace/fhir_write.py commit " + shlex.join(
                         [line[4:].strip(), body]
                     )
@@ -104,8 +146,23 @@ def prepare_live_agent(task: Path) -> None:
                         DEFAULT_POST_ACK if result.return_code == 0
                         else "FHIR write failed or could not be confirmed."
                     )""",
+        )
+        .replace(
+            totals,
+            """        write_atif_trajectory(
+            self.logs_dir,
+            transcript,
+            self.name(),
+            self.version() or "unknown",
+            model_name,
+            (total_input_tokens, total_output_tokens, total_cache_tokens),
+            final_status,
+        )
+"""
+            + totals,
+        )
     )
-    (task / "fhir_baseline_agent.py").write_text(source, encoding="utf-8")
+    (task / "fhir_baseline_agent.py").write_text(source + TRAJECTORY_HELPER, encoding="utf-8")
     shutil.copyfile(upstream / "funcs_v1.json", task / "funcs_v1.json")
     shutil.copyfile(ROOT / "scripts" / "fhir_write.py", task / "fhir_write.py")
 
