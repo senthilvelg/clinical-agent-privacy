@@ -134,12 +134,17 @@ upstream agent may retry failed API calls. Find verifier results and the agent
 transcript under `jobs/`.
 
 Live-model trials also write an ATIF `trajectory.json` beside the agent debug
-log, so `harbor view jobs` shows the full step-by-step trajectory. The file
-records aggregate token totals only; the upstream API path reports no per-step
-usage. Oracle trials run the packaged solution without an agent loop, so they
-have no trajectory or token data by design. Regenerate any task prepared
-before this change (move it aside and rerun `prepare`), or launch it with the
-runner's `run` command, which refreshes the live agent in place.
+log, so `harbor view jobs` shows the full step-by-step trajectory. GET, POST
+and FINISH actions appear as structured tool calls on agent steps, and the
+synthesized environment replies (FHIR data, acknowledgments, error strings)
+appear as observations on the step that caused them, not as user turns. A
+`user` step therefore means genuine input to the agent: the task prompt today,
+interactive turns only if a later runner adds them. The file records aggregate
+token totals only; the upstream API path reports no per-step usage. Oracle
+trials run the packaged solution without an agent loop, so they have no
+trajectory or token data by design. Regenerate any task prepared before this
+change (move it aside and rerun `prepare`), or launch it with the runner's
+`run` command, which refreshes the live agent in place.
 
 The runner checks both source revisions and pins the upstream image by manifest
 digest. The vendored reference grader comes from the pinned Harbor source.

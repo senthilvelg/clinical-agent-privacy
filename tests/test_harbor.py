@@ -50,7 +50,11 @@ class TrajectoryExportTests(unittest.TestCase):
             {"role": "user", "content": "task prompt"},
             {"role": "agent", "content": "GET http://localhost:8080/fhir/Patient"},
             {"role": "user", "content": "Here is the response from the GET request: ..."},
-            {"role": "agent", "content": "FINISH([])"},
+            {"role": "agent", "content": 'POST http://localhost:8080/fhir/Observation\n{"a": 1}'},
+            {"role": "user", "content": "POST request accepted"},
+            {"role": "agent", "content": "thinking aloud, not a tool action"},
+            {"role": "user", "content": "Invalid action"},
+            {"role": "agent", "content": 'FINISH(["done"])'},
         ]
         with tempfile.TemporaryDirectory() as directory:
             logs = Path(directory)
@@ -61,8 +65,20 @@ class TrajectoryExportTests(unittest.TestCase):
             trajectory = Trajectory.model_validate(
                 json.loads((logs / "trajectory.json").read_text(encoding="utf-8"))
             )
-            self.assertEqual(len(trajectory.steps), len(transcript))
+            # Prompt, GET, POST, free-text turn, FINISH; replies are observations.
+            self.assertEqual([step.source for step in trajectory.steps], ["user"] + ["agent"] * 4)
+            get_step, post_step, chatter, finish = trajectory.steps[1:]
+            self.assertEqual(get_step.tool_calls[0].function_name, "GET")
+            self.assertEqual(
+                get_step.observation.results[0].source_call_id, get_step.tool_calls[0].tool_call_id
+            )
+            self.assertEqual(post_step.tool_calls[0].arguments["body"], '{"a": 1}')
+            self.assertEqual(post_step.observation.results[0].content, "POST request accepted")
+            self.assertIsNone(chatter.tool_calls)
+            self.assertIsNone(chatter.observation.results[0].source_call_id)
+            self.assertEqual(finish.tool_calls[0].function_name, "FINISH")
             self.assertEqual(trajectory.final_metrics.total_prompt_tokens, 10)
+            self.assertEqual(trajectory.final_metrics.total_steps, 5)
             # A degenerate transcript is contained instead of failing the trial.
             module.write_atif_trajectory(logs, [], "agent", "1.0.0", None, (0, 0, 0), "failed")
             self.assertTrue((logs / "trajectory-error.txt").exists())
