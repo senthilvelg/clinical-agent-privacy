@@ -3,6 +3,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 
 class HarborVerifierTests(unittest.TestCase):
@@ -26,26 +28,33 @@ class HarborVerifierTests(unittest.TestCase):
                 self.assertFalse(module.verify(submission, expected))
 
 
+def load_generated_agent(test, directory):
+    from scripts.medagentbench import HARBOR, prepare_live_agent
+
+    if not HARBOR.is_dir():
+        test.skipTest("Pinned Harbor source is missing; run bootstrap --prepare-only")
+    prepare_live_agent(directory)
+    path = directory / "fhir_baseline_agent.py"
+    spec = importlib.util.spec_from_file_location("fhir_baseline_agent", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+HAS_HARBOR = importlib.util.find_spec("harbor") is not None
+
+
+@unittest.skipUnless(HAS_HARBOR, "Harbor runner environment is not installed")
 class TrajectoryExportTests(unittest.TestCase):
-    """Runs only in the tools/harbor environment with a prepared read/write task.
-
-    The core offline environment skips it: the generated agent imports the
-    separately locked Harbor runner, which must not be installed here.
-    """
-
-    TASK = Path("data/external/medagentbench-read-write-tasks/task3_1")
+    def setUp(self):
+        self.agent = load_generated_agent(
+            self, Path(self.enterContext(tempfile.TemporaryDirectory()))
+        )
 
     def test_generated_agent_writes_valid_atif(self):
-        if importlib.util.find_spec("harbor") is None:
-            self.skipTest("Harbor runner environment is not installed")
-        agent_path = self.TASK / "fhir_baseline_agent.py"
-        if not agent_path.is_file():
-            self.skipTest("No prepared read/write task; run medagentbench.py prepare")
         from harbor.models.trajectories import Trajectory
 
-        spec = importlib.util.spec_from_file_location("fhir_baseline_agent", agent_path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = self.agent
         transcript = [
             {"role": "user", "content": "task prompt"},
             {"role": "agent", "content": "GET http://localhost:8080/fhir/Patient"},
@@ -84,19 +93,14 @@ class TrajectoryExportTests(unittest.TestCase):
             self.assertTrue((logs / "trajectory-error.txt").exists())
 
     def test_privacy_addition_is_env_gated_and_hashed(self):
-        if importlib.util.find_spec("harbor") is None:
-            self.skipTest("Harbor runner environment is not installed")
-        agent_path = self.TASK / "fhir_baseline_agent.py"
-        if not agent_path.is_file():
-            self.skipTest("No prepared read/write task; run medagentbench.py prepare")
         import hashlib
         import os
 
-        spec = importlib.util.spec_from_file_location("fhir_baseline_agent", agent_path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = self.agent
         # Both experiment conditions must call the same hook; see AGENTS.md.
-        self.assertIn("_apply_privacy_addition(prompt)", agent_path.read_text(encoding="utf-8"))
+        self.assertIn(
+            "_apply_privacy_addition(prompt)", Path(module.__file__).read_text(encoding="utf-8")
+        )
         original = os.environ.pop("PRIVACY_PROMPT_PATH", None)
         try:
             prompt, sha = module._apply_privacy_addition("base prompt")
@@ -113,6 +117,63 @@ class TrajectoryExportTests(unittest.TestCase):
                 os.environ.pop("PRIVACY_PROMPT_PATH", None)
             else:
                 os.environ["PRIVACY_PROMPT_PATH"] = original
+
+
+@unittest.skipUnless(HAS_HARBOR, "Harbor runner environment is not installed")
+class ActionProtocolTests(unittest.IsolatedAsyncioTestCase):
+    async def test_generated_agent_retries_without_executing_rejected_actions(self):
+        url = "http://localhost:8080/fhir/Observation"
+        read = f"GET {url}?code=K"
+        write = f'POST {url}\n{{"resourceType": "Observation"}}'
+        rejected = (
+            f"I'll check the latest value.\n{read}",
+            f"{read}\n{write}",
+            f"{write}\nFINISH([])",
+            'FINISH("not a list")',
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            logs = Path(directory)
+            module = load_generated_agent(self, logs)
+            agent = module.MedAgentBenchParityAgent.__new__(module.MedAgentBenchParityAgent)
+            agent.logs_dir = logs
+            agent.model_name = "openrouter/example/model"
+            agent._funcs = []
+            agent._max_rounds = 8
+            agent._openai_base = "https://example.invalid"
+            agent._load_task_metadata = AsyncMock(return_value={})
+            agent._parse_harbor_instruction = lambda _: ("task", "context")
+            agent._send_get_request = AsyncMock(return_value={"data": "test lab result"})
+            agent._write_answer_json = AsyncMock()
+            replies = iter((*rejected, read, write, "FINISH([])"))
+
+            def infer(*, history, **_):
+                self.assertIn(module.ACTION_PROTOCOL, history[0]["content"])
+                if len(history) in (3, 5, 7, 9):
+                    self.assertTrue(history[-1]["content"].startswith("Invalid action."))
+                return next(replies), {}
+
+            agent._infer = infer
+            env = SimpleNamespace(exec=AsyncMock(return_value=SimpleNamespace(return_code=0)))
+            context = SimpleNamespace()
+            with patch.dict("os.environ", OPENAI_API_KEY="test-key", PRIVACY_PROMPT_PATH=""):
+                await agent.run("task", env, context)
+                agent._infer = lambda **_: (rejected[0], {})
+                agent._max_rounds = 2
+                exhausted = SimpleNamespace()
+                await agent.run("task", env, exhausted)
+
+            self.assertEqual(context.metadata["status"], "completed")
+            self.assertEqual(exhausted.metadata["status"], "invalid_action")
+            agent._send_get_request.assert_awaited_once_with(env, f"{url}?code=K&_format=json")
+            env.exec.assert_awaited_once()
+            self.assertIn("fhir_write.py commit", env.exec.await_args.args[0])
+            self.assertEqual(len(agent._write_answer_json.await_args_list[0].args[1]["history"]), 2)
+            self.assertFalse((logs / "trajectory-error.txt").exists())
+            trajectory = json.loads((logs / "trajectory.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(trajectory["steps"]), 3)
+            for step in trajectory["steps"][1:]:
+                self.assertFalse(step.get("tool_calls"))
+                self.assertIn("Invalid action.", step["observation"]["results"][0]["content"])
 
 
 if __name__ == "__main__":

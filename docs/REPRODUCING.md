@@ -176,6 +176,12 @@ in `prompts/medagentbench_privacy.md`, appended through an env-gated hook in
 the generated agent. Each trial records the addition's SHA-256 in its metadata,
 so conditions are verified from artifacts, not from directory names alone.
 
+Both conditions require one action per model reply. A malformed or multi-action
+reply is recorded and sent back for correction without executing a FHIR call.
+Corrections count toward the existing eight model turns. Trial metadata records
+`action_protocol: single-action-retry-v1`. Live runs refresh the generated agent
+automatically. Keep results from before this protocol change separate.
+
 Run it from the shell that holds the OpenRouter key (about 60 billable
 gpt-4o-mini trials at the defaults; each trial starts a fresh FHIR container,
 so expect hours of wall clock, not large API cost):

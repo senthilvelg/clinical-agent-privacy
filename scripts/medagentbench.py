@@ -77,7 +77,33 @@ def bootstrap(prepare_only: bool) -> None:
 
 TRAJECTORY_HELPER = '''
 
+ACTION_PROTOCOL = (
+    "Reply with exactly one action and no commentary: GET followed by a URL on one line; "
+    "POST followed by a URL on one line and one JSON object below it; or FINISH with a "
+    "JSON list in parentheses. Wait for the tool result before choosing another action. "
+    "Use observed values for orders."
+)
+
+
+def _is_single_action(content):
+    line, _, body = content.partition("\\n")
+    if re.fullmatch(r"GET [^\\s]+", content):
+        return True
+    if re.fullmatch(r"POST [^\\s]+", line):
+        payload, expected_type = body, dict
+    elif content.startswith("FINISH(") and content.endswith(")"):
+        payload, expected_type = content[7:-1], list
+    else:
+        return False
+    try:
+        return isinstance(json.loads(payload), expected_type)
+    except json.JSONDecodeError:
+        return False
+
+
 def _parse_tool_call(content, call_id, tool_call_model):
+    if not _is_single_action(content):
+        return None
     line, _, body = content.partition("\\n")
     line = line.strip()
     if line.startswith("GET "):
@@ -195,8 +221,9 @@ def prepare_live_agent(task: Path) -> None:
     setup = "    async def setup(self, environment: BaseEnvironment) -> None:\n        return"
     totals = "        context.n_input_tokens = total_input_tokens"
     history = '        llm_history: list[dict[str, str]] = [{"role": "user", "content": prompt}]'
+    dispatch = '            if cleaned.startswith("GET"):'
     base_url = '            "openai_base_url": self._openai_base,'
-    anchors = (simulated, setup, totals, history, base_url)
+    anchors = (simulated, setup, totals, history, dispatch, base_url)
     if any(source.count(anchor) != 1 for anchor in anchors):
         raise ValueError("Pinned agent no longer matches the local write adapter")
     source = (
@@ -241,11 +268,27 @@ def prepare_live_agent(task: Path) -> None:
         )
         .replace(
             history,
+            '        prompt += "\\n\\n" + ACTION_PROTOCOL\n'
             "        prompt, privacy_prompt_sha = _apply_privacy_addition(prompt)\n" + history,
         )
         .replace(
+            dispatch,
+            """            if not _is_single_action(cleaned):
+                feedback = "Invalid action. No tool was executed. " + ACTION_PROTOCOL
+                transcript.append({"role": "user", "content": feedback})
+                llm_history.append({"role": "user", "content": feedback})
+                final_status = "invalid_action"
+                continue
+
+            final_status = "task_limit_reached"
+"""
+            + dispatch,
+        )
+        .replace(
             base_url,
-            base_url + '\n            "privacy_prompt_sha256": privacy_prompt_sha,',
+            base_url
+            + '\n            "privacy_prompt_sha256": privacy_prompt_sha,'
+            + '\n            "action_protocol": "single-action-retry-v1",',
         )
     )
     (task / "fhir_baseline_agent.py").write_text(source + TRAJECTORY_HELPER, encoding="utf-8")
