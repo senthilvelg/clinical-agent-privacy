@@ -51,15 +51,21 @@ DARK = {
 }
 SANS = "'Source Sans 3', 'Source Sans Pro', Helvetica, Arial, sans-serif"
 SERIF = "'Source Serif 4', 'Source Serif Pro', Georgia, serif"
+# Paper figures use a static system face so PDF export embeds TrueType
+# subsets; variable web fonts come out as Type 3 glyph procedures, which
+# conference PDF checkers reject.
+PAPER_SANS = "'Liberation Sans', Arimo, Helvetica, Arial, sans-serif"
 
 
 class Canvas:
-    def __init__(self, width, height, palette, label):
+    def __init__(self, width, height, palette, label, k=1.0, sans=SANS, serif=SERIF):
         self.width, self.height = width, height
         self.p = palette
+        self.k = k
+        self.serif = serif
         self.parts = [
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-            f'role="img" aria-label="{label}" font-family="{SANS}">',
+            f'role="img" aria-label="{label}" font-family="{sans}">',
             "<defs>"
             f'<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" '
             f'markerHeight="8" orient="auto-start-reverse">'
@@ -85,9 +91,12 @@ class Canvas:
         )
         if stripe and kind != "plain":
             self.parts.append(f'<rect x="{x}" y="{y}" width="4" height="{h}" fill="{edge}"/>')
-        self.text(x + 14, y + 22, title, size=14, weight=600)
+        k = self.k
+        self.text(x + 14 * k, y + 22 * k, title, size=14 * k, weight=600)
         for index, line in enumerate(lines):
-            self.text(x + 14, y + 42 + index * 16, line, size=12, fill=self.p["muted"])
+            self.text(
+                x + 14 * k, y + (42 + index * 16) * k, line, size=12 * k, fill=self.p["muted"]
+            )
 
     def arrow(self, x1, y1, x2, y2, label=None, dashed=False, above=True):
         dash = ' stroke-dasharray="5 4"' if dashed else ""
@@ -97,8 +106,8 @@ class Canvas:
         )
         if label:
             mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-            dy = -7 if above else 16
-            self.text(mx, my + dy, label, size=11, fill=self.p["muted"], anchor="middle")
+            dy = -7 * self.k if above else 16 * self.k
+            self.text(mx, my + dy, label, size=11 * self.k, fill=self.p["muted"], anchor="middle")
 
     def path(self, d, label=None, lx=0, ly=0, dashed=False, anchor="middle"):
         dash = ' stroke-dasharray="5 4"' if dashed else ""
@@ -107,23 +116,34 @@ class Canvas:
             f'marker-end="url(#arrow)"/>'
         )
         if label:
-            self.text(lx, ly, label, size=11, fill=self.p["muted"], anchor=anchor)
+            self.text(lx, ly, label, size=11 * self.k, fill=self.p["muted"], anchor=anchor)
 
     def panel(self, x, y, w, h, letter, title, note=None):
         self.parts.append(
             f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="{self.p["panel"]}" '
             f'stroke="{self.p["rule"]}"/>'
         )
+        k = self.k
         self.parts.append(
-            f'<rect x="{x + 16}" y="{y + 14}" width="26" height="26" rx="2" '
+            f'<rect x="{x + 16 * k}" y="{y + 14 * k}" width="{26 * k}" height="{26 * k}" rx="2" '
             f'fill="{self.p["marker"]}"/>'
         )
-        self.text(x + 29, y + 32, letter, size=14, weight=700, fill=self.p["bg"], anchor="middle")
-        self.text(x + 52, y + 32, title, size=16, weight=600, family=SERIF)
+        self.text(
+            x + 29 * k,
+            y + 32 * k,
+            letter,
+            size=14 * k,
+            weight=700,
+            fill=self.p["bg"],
+            anchor="middle",
+        )
+        self.text(x + 52 * k, y + 32 * k, title, size=16 * k, weight=600, family=self.serif)
         if note:
-            self.text(x + w - 16, y + 32, note, size=11, fill=self.p["muted"], anchor="end")
+            self.text(
+                x + w - 16 * k, y + 32 * k, note, size=11 * k, fill=self.p["muted"], anchor="end"
+            )
 
-    def legend(self, x, y):
+    def legend(self, x, y, step=170):
         items = (
             ("agent", "Agent and model"),
             ("data", "Data and tools"),
@@ -131,12 +151,13 @@ class Canvas:
             ("warn", "Correction path"),
         )
         for index, (kind, label) in enumerate(items):
-            lx = x + index * 170
+            lx = x + index * step
+            k = self.k
             self.parts.append(
-                f'<rect x="{lx}" y="{y - 10}" width="14" height="12" '
+                f'<rect x="{lx}" y="{y - 10 * k}" width="{14 * k}" height="{12 * k}" '
                 f'fill="{self.p[kind + "-soft"]}" stroke="{self.p[kind]}"/>'
             )
-            self.text(lx + 20, y, label, size=11, fill=self.p["muted"])
+            self.text(lx + 20 * k, y, label, size=11 * k, fill=self.p["muted"])
 
     def heading(self, title, subtitle):
         self.text(32, 40, title, size=24, weight=600, family=SERIF)
@@ -444,7 +465,226 @@ def architecture(p):
     return c.render()
 
 
+# Paper variants: drawn 520 units wide so that at ICLR's 5.5 inch text width
+# box text lands at about 7-9 pt. No heading or footnote; the caption carries
+# that in the paper.
+PAPER_K = 0.8
+
+
+def agent_loop_paper(p):
+    c = Canvas(
+        520,
+        322,
+        p,
+        "Adapted MedAgentBench agent loop",
+        k=PAPER_K,
+        sans=PAPER_SANS,
+        serif=PAPER_SANS,
+    )
+    c.box(28, 8, 100, 66, "Task input", ["Instruction, context"])
+    c.box(
+        140,
+        8,
+        140,
+        66,
+        "Prompt and history",
+        ["Schemas, prior turns", "Privacy addition (A/B)"],
+        kind="agent",
+    )
+    c.box(292, 8, 96, 66, "Hosted model", ["gpt-4o-mini", "via OpenRouter"], kind="agent")
+    c.box(400, 8, 112, 66, "Action parser", ["One action per reply", "At most 8 turns"])
+    c.arrow(128, 41, 140, 41)
+    c.arrow(280, 41, 292, 41)
+    c.arrow(388, 41, 400, 41)
+    muted = p["muted"]
+    c.parts.append(f'<line x1="456" y1="74" x2="456" y2="92" stroke="{muted}" stroke-width="1.2"/>')
+    c.parts.append(f'<line x1="103" y1="92" x2="456" y2="92" stroke="{muted}" stroke-width="1.2"/>')
+    for x, label in ((103, "malformed"), (283, "tool call"), (445, "finish")):
+        c.arrow(x, 92, x, 112)
+        c.text(x + 5, 106, label, size=9.5, fill=muted)
+    c.box(
+        28,
+        112,
+        150,
+        70,
+        "Malformed reply",
+        ["Many actions or bad JSON", "Harness asks for a resend", "No tool runs; turn counts"],
+        kind="warn",
+    )
+    c.box(
+        198,
+        112,
+        170,
+        70,
+        "FHIR tool call",
+        ["GET reads the local server", "POST acknowledged only", "after the server creates"],
+        kind="data",
+    )
+    c.box(372, 112, 146, 70, "FINISH", ["JSON list of answers", "Loop exits"], kind="agent")
+    c.arrow(103, 182, 103, 214)
+    c.arrow(283, 182, 283, 214)
+    c.arrow(445, 182, 445, 214)
+    c.box(
+        28,
+        214,
+        336,
+        60,
+        "Append feedback to history",
+        ["Correction request, FHIR response,", "or POST acknowledgment; next turn"],
+    )
+    c.box(
+        376,
+        214,
+        142,
+        76,
+        "Trial artifacts",
+        ["answer.json", "ATIF trajectory", "metadata, prompt hash"],
+        kind="eval",
+        stripe=False,
+    )
+    c.path("M 28 244 L 14 244 L 14 84 L 160 84 L 160 74", "next turn", 18, 202, anchor="start")
+    c.legend(28, 312, step=124)
+    return c.render()
+
+
+def architecture_paper(p):
+    c = Canvas(
+        520,
+        566,
+        p,
+        "Two-track clinical agent evaluation architecture",
+        k=PAPER_K,
+        sans=PAPER_SANS,
+        serif=PAPER_SANS,
+    )
+    c.panel(4, 4, 512, 262, "A", "MedAgentBench track", "Harbor, Docker, live model")
+    c.box(16, 44, 120, 64, "Task instances", ["300 pinned tasks", "stratified subset"])
+    c.box(
+        150,
+        44,
+        136,
+        64,
+        "Adapted agent",
+        ["GET / POST / FINISH", "baseline or + privacy", "prompt (hash recorded)"],
+        kind="agent",
+    )
+    c.box(
+        330,
+        44,
+        176,
+        64,
+        "Seeded FHIR server",
+        ["local, inside the trial", "reads, persisted writes"],
+        kind="data",
+    )
+    c.arrow(136, 76, 150, 76)
+    c.arrow(286, 66, 330, 66, "GET/POST")
+    c.arrow(330, 90, 286, 90, "data, 201", above=False)
+    c.box(16, 150, 120, 56, "Hosted model", ["gpt-4o-mini", "via OpenRouter"], kind="agent")
+    c.box(
+        150,
+        150,
+        150,
+        64,
+        "Verifier + persistence",
+        ["reference grader 0 / 1", "POSTs read back by id"],
+        kind="eval",
+    )
+    c.box(
+        316,
+        150,
+        190,
+        64,
+        "Trajectory scorer",
+        ["GET scope: identity, scoped,", "dated, broad, unfiltered", "POSTs, tokens, failures"],
+        kind="eval",
+        stripe=False,
+    )
+    c.path("M 76 150 L 76 126 L 172 126 L 172 108", "prompt / reply", 124, 121, dashed=True)
+    c.arrow(225, 108, 225, 150)
+    c.text(230, 132, "answer.json", size=9.5, fill=p["muted"])
+    c.arrow(418, 108, 418, 150)
+    c.text(423, 132, "ATIF trajectory", size=9.5, fill=p["muted"])
+    c.arrow(300, 182, 316, 182)
+    c.text(
+        16,
+        244,
+        "Utility: reward. Privacy: query scope per trial. "
+        "Both conditions share tasks, tools, budgets and facts.",
+        size=9.5,
+        fill=p["muted"],
+    )
+    c.panel(
+        4, 278, 512, 262, "B", "Synthetic paired-context track", "simulator today, live 2x2 planned"
+    )
+    c.box(
+        16,
+        318,
+        108,
+        68,
+        "Paired cases",
+        ["same record, one", "change: consent,", "recipient, purpose"],
+    )
+    c.box(
+        146,
+        318,
+        114,
+        68,
+        "Agent",
+        ["scripted now; live", "model planned", "prompt toggle"],
+        kind="agent",
+    )
+    c.box(
+        282,
+        318,
+        114,
+        68,
+        "Tool policy gateway",
+        ["enforcement toggle", "trusted actor,", "recipient, purpose"],
+        kind="data",
+    )
+    c.box(420, 318, 86, 68, "Tools", ["read(fields)", "send(payload)"], kind="data")
+    c.arrow(124, 352, 146, 352)
+    c.arrow(260, 352, 282, 352)
+    c.arrow(396, 352, 420, 352)
+    c.box(
+        16,
+        426,
+        200,
+        66,
+        "Policy facts to the agent",
+        [
+            "recipient, purpose, consent",
+            "identical in all conditions",
+            "gold lists stay with evaluator",
+        ],
+    )
+    c.box(
+        236,
+        426,
+        270,
+        66,
+        "Separate utility and privacy scoring",
+        ["task success (required send)", "unnecessary vs unauthorized", "attempted vs executed"],
+        kind="eval",
+        stripe=False,
+    )
+    c.path("M 116 426 L 116 406 L 203 406 L 203 386", "brief", 160, 401, dashed=True)
+    c.arrow(339, 386, 339, 426)
+    c.text(344, 410, "events", size=9.5, fill=p["muted"])
+    c.text(
+        16,
+        526,
+        "Conditions: baseline, privacy prompt, enforcement, both.",
+        size=9.5,
+        fill=p["muted"],
+    )
+    c.legend(16, 556, step=124)
+    return c.render()
+
+
 FIGURES = {"agent-loop": agent_loop, "architecture": architecture}
+PAPER_FIGURES = {"agent-loop": agent_loop_paper, "architecture": architecture_paper}
 
 
 def main():
@@ -457,6 +697,12 @@ def main():
             path = args.out / f"{name}-{theme}.svg"
             path.write_text(draw(palette), encoding="utf-8", newline="\n")
             print(f"wrote {path.relative_to(ROOT)}")
+    paper = args.out / "paper"
+    paper.mkdir(exist_ok=True)
+    for name, draw in PAPER_FIGURES.items():
+        path = paper / f"{name}.svg"
+        path.write_text(draw(LIGHT), encoding="utf-8", newline="\n")
+        print(f"wrote {path.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
