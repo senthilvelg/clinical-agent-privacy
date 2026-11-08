@@ -196,8 +196,12 @@ def agent_loop(p):
         262,
         230,
         104,
-        "Malformed reply",
-        ["Multiple actions or bad JSON", "Format correction returned", "No tool executes"],
+        "Malformed model reply",
+        [
+            "Multiple actions or invalid JSON",
+            "Harness asks the model to resend",
+            "No tool runs; the turn still counts",
+        ],
         kind="warn",
     )
     c.box(
@@ -232,8 +236,8 @@ def agent_loop(p):
         96,
         "Append feedback to history",
         [
-            "Correction text, FHIR response, or POST acknowledgment",
-            "Next turn while budget remains",
+            "Correction request, FHIR response, or POST acknowledgment",
+            "Model replies again while turns remain",
         ],
     )
     c.arrow(397, 366, 397, 436)

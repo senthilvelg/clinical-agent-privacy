@@ -30,10 +30,10 @@
 <text x="1060" y="128" font-size="11" font-weight="400" fill="#C7D1C5" text-anchor="start">corrections included</text>
 <rect x="282" y="262" width="230" height="104" rx="3" fill="#4A3F14" stroke="#FEDD5C" stroke-width="1.2"/>
 <rect x="282" y="262" width="4" height="104" fill="#FEDD5C"/>
-<text x="296" y="284" font-size="14" font-weight="600" fill="#F4F4F4" text-anchor="start">Malformed reply</text>
-<text x="296" y="304" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">Multiple actions or bad JSON</text>
-<text x="296" y="320" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">Format correction returned</text>
-<text x="296" y="336" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">No tool executes</text>
+<text x="296" y="284" font-size="14" font-weight="600" fill="#F4F4F4" text-anchor="start">Malformed model reply</text>
+<text x="296" y="304" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">Multiple actions or invalid JSON</text>
+<text x="296" y="320" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">Harness asks the model to resend</text>
+<text x="296" y="336" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">No tool runs; the turn still counts</text>
 <rect x="562" y="262" width="250" height="104" rx="3" fill="#1F3E39" stroke="#279989" stroke-width="1.2"/>
 <rect x="562" y="262" width="4" height="104" fill="#279989"/>
 <text x="576" y="284" font-size="14" font-weight="600" fill="#F4F4F4" text-anchor="start">FHIR tool call</text>
@@ -55,8 +55,8 @@
 <text x="970" y="250" font-size="11" font-weight="400" fill="#C7D1C5" text-anchor="start">finish</text>
 <rect x="282" y="436" width="530" height="96" rx="3" fill="#2E2D29" stroke="#53565A" stroke-width="1.2"/>
 <text x="296" y="458" font-size="14" font-weight="600" fill="#F4F4F4" text-anchor="start">Append feedback to history</text>
-<text x="296" y="478" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">Correction text, FHIR response, or POST acknowledgment</text>
-<text x="296" y="494" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">Next turn while budget remains</text>
+<text x="296" y="478" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">Correction request, FHIR response, or POST acknowledgment</text>
+<text x="296" y="494" font-size="12" font-weight="400" fill="#C7D1C5" text-anchor="start">Model replies again while turns remain</text>
 <line x1="397" y1="366" x2="397" y2="436" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
 <line x1="687" y1="366" x2="687" y2="436" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
 <path d="M 282 484 L 250 484 L 250 214 L 320 214 L 320 192" fill="none" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
