@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 600" role="img" aria-label="Adapted MedAgentBench agent: one action per model turn, FHIR tool calls with persisted writes, and recorded artifacts" font-family="'Source Sans 3', 'Source Sans Pro', Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#53565A"/></marker></defs>
+<rect width="1180" height="600" fill="#FFFFFF"/>
+<text x="32" y="40" font-size="24" font-weight="600" fill="#2E2D29" text-anchor="start" font-family="'Source Serif 4', 'Source Serif Pro', Georgia, serif">Adapted MedAgentBench agent</text>
+<text x="32" y="62" font-size="13" font-weight="400" fill="#53565A" text-anchor="start">Read/write adapter in the Harbor pilot - one action per model turn, up to eight turns</text>
+<rect x="32" y="100" width="200" height="92" rx="3" fill="#FFFFFF" stroke="#DAD7CB" stroke-width="1.2"/>
+<text x="46" y="122" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">Task input</text>
+<text x="46" y="142" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Instruction and context</text>
+<text x="46" y="158" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Patient MRN, codes, time</text>
+<rect x="282" y="100" width="230" height="92" rx="3" fill="#F7E6E6" stroke="#8C1515" stroke-width="1.2"/>
+<rect x="282" y="100" width="4" height="92" fill="#8C1515"/>
+<text x="296" y="122" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">Prompt and history</text>
+<text x="296" y="142" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Tool schemas, prior turns</text>
+<text x="296" y="158" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Action protocol v2</text>
+<text x="296" y="174" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Privacy addition (A/B, hashed)</text>
+<rect x="562" y="100" width="200" height="92" rx="3" fill="#FFFFFF" stroke="#DAD7CB" stroke-width="1.2"/>
+<text x="576" y="122" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">Hosted model</text>
+<text x="576" y="142" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">gpt-4o-mini via OpenRouter</text>
+<text x="576" y="158" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Inference on host</text>
+<rect x="812" y="100" width="220" height="92" rx="3" fill="#FFFFFF" stroke="#DAD7CB" stroke-width="1.2"/>
+<text x="826" y="122" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">Action parser</text>
+<text x="826" y="142" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Exactly one action per reply</text>
+<text x="826" y="158" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">GET / POST / FINISH</text>
+<line x1="232" y1="146" x2="282" y2="146" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<line x1="512" y1="146" x2="562" y2="146" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<line x1="762" y1="146" x2="812" y2="146" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="787.0" y="139.0" font-size="11" font-weight="400" fill="#53565A" text-anchor="middle">one reply</text>
+<text x="1060" y="112" font-size="11" font-weight="400" fill="#53565A" text-anchor="start">&lt;= 8 model turns,</text>
+<text x="1060" y="128" font-size="11" font-weight="400" fill="#53565A" text-anchor="start">corrections included</text>
+<rect x="282" y="262" width="230" height="104" rx="3" fill="#FFF3C4" stroke="#B26F16" stroke-width="1.2"/>
+<rect x="282" y="262" width="4" height="104" fill="#B26F16"/>
+<text x="296" y="284" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">Malformed reply</text>
+<text x="296" y="304" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Multiple actions or bad JSON</text>
+<text x="296" y="320" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Format correction returned</text>
+<text x="296" y="336" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">No tool executes</text>
+<rect x="562" y="262" width="250" height="104" rx="3" fill="#E3EDE8" stroke="#175E54" stroke-width="1.2"/>
+<rect x="562" y="262" width="4" height="104" fill="#175E54"/>
+<text x="576" y="284" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">FHIR tool call</text>
+<text x="576" y="304" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">GET: read from local server</text>
+<text x="576" y="320" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">POST: created on server first,</text>
+<text x="576" y="336" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">acknowledged only on 201</text>
+<rect x="862" y="262" width="200" height="104" rx="3" fill="#F7E6E6" stroke="#8C1515" stroke-width="1.2"/>
+<rect x="862" y="262" width="4" height="104" fill="#8C1515"/>
+<text x="876" y="284" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">FINISH</text>
+<text x="876" y="304" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">JSON list of answers</text>
+<text x="876" y="320" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Loop exits</text>
+<line x1="922" y1="192" x2="922" y2="226" stroke="#53565A" stroke-width="1.4"/>
+<line x1="397" y1="226" x2="962" y2="226" stroke="#53565A" stroke-width="1.4"/>
+<line x1="397" y1="226" x2="397" y2="262" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="405" y="250" font-size="11" font-weight="400" fill="#53565A" text-anchor="start">malformed</text>
+<line x1="687" y1="226" x2="687" y2="262" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="695" y="250" font-size="11" font-weight="400" fill="#53565A" text-anchor="start">tool call</text>
+<line x1="962" y1="226" x2="962" y2="262" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="970" y="250" font-size="11" font-weight="400" fill="#53565A" text-anchor="start">finish</text>
+<rect x="282" y="436" width="530" height="96" rx="3" fill="#FFFFFF" stroke="#DAD7CB" stroke-width="1.2"/>
+<text x="296" y="458" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">Append feedback to history</text>
+<text x="296" y="478" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Correction text, FHIR response, or POST acknowledgment</text>
+<text x="296" y="494" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Next turn while budget remains</text>
+<line x1="397" y1="366" x2="397" y2="436" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<line x1="687" y1="366" x2="687" y2="436" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 282 484 L 250 484 L 250 214 L 320 214 L 320 192" fill="none" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="244" y="350" font-size="11" font-weight="400" fill="#53565A" text-anchor="end">next turn</text>
+<rect x="862" y="436" width="280" height="120" rx="3" fill="#F7E6E6" stroke="#8C1515" stroke-width="1.2"/>
+<text x="876" y="458" font-size="14" font-weight="600" fill="#2E2D29" text-anchor="start">Trial artifacts</text>
+<text x="876" y="478" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">answer.json submission</text>
+<text x="876" y="494" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">ATIF trajectory: tool calls,</text>
+<text x="876" y="510" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">observations, token totals</text>
+<text x="876" y="526" font-size="12" font-weight="400" fill="#53565A" text-anchor="start">Metadata: prompt hash, protocol</text>
+<line x1="962" y1="366" x2="962" y2="436" stroke="#53565A" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="32" y="582" font-size="11" font-weight="400" fill="#53565A" text-anchor="start">Writes persist to the seeded local FHIR server inside the trial container; the published 300-task comparison simulated POST acknowledgments.</text>
+</svg>
