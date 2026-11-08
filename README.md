@@ -63,6 +63,6 @@ No clinical safety, legal compliance, or privacy guarantee is claimed.
 ## Figures
 
 `docs/figures/` holds the architecture diagrams as SVG and 2x PNG, in light and
-dark variants, drawn in the Stanford Identity Guide palette. Regenerate them with
+dark variants, drawn in the Stanford Identity Guide palette, colored by role (agent, data, evaluator, correction) with Cardinal Red reserved for the brand mark. Regenerate them with
 `uv run --locked python scripts/build_figures.py` after changing the pipeline so
 the figures keep matching the code. The SVGs drop straight into slides and papers.

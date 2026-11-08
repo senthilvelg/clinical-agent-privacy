@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "figures"
 
-# Stanford palette, light treatment. Cardinal is the single accent; Palo Alto
-# marks data stores; Illuminating marks the correction path.
+# Stanford palette by role. Cardinal Red is reserved for the brand mark and
+# stays off the diagrams, where red would read as an error state.
 LIGHT = {
     "bg": "#FFFFFF",
     "fg": "#2E2D29",  # Black
@@ -22,12 +22,15 @@ LIGHT = {
     "rule": "#DAD7CB",  # Fog
     "panel": "#F4F4F4",
     "box": "#FFFFFF",
-    "accent": "#8C1515",  # Cardinal Red
-    "accent-soft": "#F7E6E6",
-    "data": "#175E54",  # Palo Alto
+    "marker": "#2E2D29",
+    "agent": "#007C92",  # Lagunita: model-side components
+    "agent-soft": "#E1F0F3",
+    "data": "#175E54",  # Palo Alto: data stores and tools
     "data-soft": "#E3EDE8",  # Light Sage tint
-    "warn": "#B26F16",
-    "warn-soft": "#FFF3C4",  # Illuminating tint
+    "eval": "#5D4B3C",  # Archway: evaluator and artifacts
+    "eval-soft": "#F1EADF",  # Sandstone tint
+    "warn": "#B26F16",  # Illuminating, darkened for text
+    "warn-soft": "#FFF3C4",
 }
 DARK = {
     "bg": "#2E2D29",
@@ -36,10 +39,13 @@ DARK = {
     "rule": "#53565A",
     "panel": "#3A3935",
     "box": "#2E2D29",
-    "accent": "#E04F39",  # Spirited reads on dark ground
-    "accent-soft": "#4A2320",
+    "marker": "#C7D1C5",
+    "agent": "#4298B5",  # Sky
+    "agent-soft": "#1E3A47",
     "data": "#279989",  # Palo Verde
     "data-soft": "#1F3E39",
+    "eval": "#D2C295",  # Sandstone
+    "eval-soft": "#45402F",
     "warn": "#FEDD5C",  # Illuminating
     "warn-soft": "#4A3F14",
 }
@@ -71,18 +77,8 @@ class Canvas:
         )
 
     def box(self, x, y, w, h, title, lines=(), kind="plain", stripe=True):
-        fill = {
-            "plain": self.p["box"],
-            "accent": self.p["accent-soft"],
-            "data": self.p["data-soft"],
-            "warn": self.p["warn-soft"],
-        }[kind]
-        edge = {
-            "plain": self.p["rule"],
-            "accent": self.p["accent"],
-            "data": self.p["data"],
-            "warn": self.p["warn"],
-        }[kind]
+        fill = self.p["box"] if kind == "plain" else self.p[f"{kind}-soft"]
+        edge = self.p["rule"] if kind == "plain" else self.p[kind]
         self.parts.append(
             f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="3" fill="{fill}" '
             f'stroke="{edge}" stroke-width="1.2"/>'
@@ -120,12 +116,27 @@ class Canvas:
         )
         self.parts.append(
             f'<rect x="{x + 16}" y="{y + 14}" width="26" height="26" rx="2" '
-            f'fill="{self.p["accent"]}"/>'
+            f'fill="{self.p["marker"]}"/>'
         )
-        self.text(x + 29, y + 32, letter, size=14, weight=700, fill="#FFFFFF", anchor="middle")
+        self.text(x + 29, y + 32, letter, size=14, weight=700, fill=self.p["bg"], anchor="middle")
         self.text(x + 52, y + 32, title, size=16, weight=600, family=SERIF)
         if note:
             self.text(x + w - 16, y + 32, note, size=11, fill=self.p["muted"], anchor="end")
+
+    def legend(self, x, y):
+        items = (
+            ("agent", "Agent and model"),
+            ("data", "Data and tools"),
+            ("eval", "Evaluator and artifacts"),
+            ("warn", "Correction path"),
+        )
+        for index, (kind, label) in enumerate(items):
+            lx = x + index * 170
+            self.parts.append(
+                f'<rect x="{lx}" y="{y - 10}" width="14" height="12" '
+                f'fill="{self.p[kind + "-soft"]}" stroke="{self.p[kind]}"/>'
+            )
+            self.text(lx + 20, y, label, size=11, fill=self.p["muted"])
 
     def heading(self, title, subtitle):
         self.text(32, 40, title, size=24, weight=600, family=SERIF)
@@ -160,9 +171,17 @@ def agent_loop(p):
         92,
         "Prompt and history",
         ["Tool schemas, prior turns", "Action protocol v2", "Privacy addition (A/B, hashed)"],
-        kind="accent",
+        kind="agent",
     )
-    c.box(562, 100, 200, 92, "Hosted model", ["gpt-4o-mini via OpenRouter", "Inference on host"])
+    c.box(
+        562,
+        100,
+        200,
+        92,
+        "Hosted model",
+        ["gpt-4o-mini via OpenRouter", "Inference on host"],
+        kind="agent",
+    )
     c.box(
         812, 100, 220, 92, "Action parser", ["Exactly one action per reply", "GET / POST / FINISH"]
     )
@@ -194,7 +213,7 @@ def agent_loop(p):
         ],
         kind="data",
     )
-    c.box(862, 262, 200, 104, "FINISH", ["JSON list of answers", "Loop exits"], kind="accent")
+    c.box(862, 262, 200, 104, "FINISH", ["JSON list of answers", "Loop exits"], kind="agent")
     # One trunk from the parser to a bus, then one drop per outcome.
     c.parts.append(
         f'<line x1="922" y1="192" x2="922" y2="226" stroke="{p["muted"]}" stroke-width="1.4"/>'
@@ -232,13 +251,14 @@ def agent_loop(p):
             "observations, token totals",
             "Metadata: prompt hash, protocol",
         ],
-        kind="accent",
+        kind="eval",
         stripe=False,
     )
     c.arrow(962, 366, 962, 436)
+    c.legend(32, 560)
     c.text(
         32,
-        582,
+        586,
         "Writes persist to the seeded local FHIR server inside the trial container; "
         "the published 300-task comparison simulated POST acknowledgments.",
         size=11,
@@ -250,7 +270,7 @@ def agent_loop(p):
 def architecture(p):
     c = Canvas(
         1180,
-        820,
+        844,
         p,
         "Two evaluation tracks: MedAgentBench with a privacy-prompt A/B "
         "and trajectory scoring, and a synthetic paired-context track with an enforcing gateway",
@@ -276,7 +296,7 @@ def architecture(p):
         96,
         "Adapted agent",
         ["GET - POST - FINISH", "Condition: baseline or", "+ privacy prompt (hash recorded)"],
-        kind="accent",
+        kind="agent",
     )
     c.box(
         636,
@@ -313,7 +333,7 @@ def architecture(p):
         92,
         "Upstream verifier + persistence",
         ["Reference grader: reward 0 / 1", "Each POST read back by id"],
-        kind="plain",
+        kind="eval",
     )
     c.box(
         676,
@@ -326,7 +346,7 @@ def architecture(p):
             "patient-broad / unfiltered",
             "POST count, tokens, failures kept",
         ],
-        kind="accent",
+        kind="eval",
         stripe=False,
     )
     c.arrow(451, 242, 451, 300, "answer.json")
@@ -365,7 +385,7 @@ def architecture(p):
         96,
         "Agent",
         ["Scripted controls today", "Live model planned", "Privacy prompt toggle"],
-        kind="accent",
+        kind="agent",
     )
     c.box(
         636,
@@ -403,14 +423,15 @@ def architecture(p):
             "Unnecessary vs unauthorized access and disclosure",
             "Attempted vs executed - denial is not execution",
         ],
-        kind="accent",
+        kind="eval",
         stripe=False,
     )
     c.path("M 256 650 L 256 622 L 461 622 L 461 596", "brief", 358, 616, dashed=True)
     c.arrow(751, 596, 751, 650, "events: attempted, executed, denied")
+    c.legend(56, 806)
     c.text(
         56,
-        806,
+        830,
         "Conditions: baseline, privacy prompt, enforcement, both. "
         "Only the prompt addition and the enforcement toggle change.",
         size=11,
