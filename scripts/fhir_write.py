@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from urllib.error import URLError
@@ -85,6 +86,53 @@ def verify():
                     break
         else:
             raise ValueError("Submitted POST has no matching persisted FHIR resource")
+
+
+def evaluate_for_refsol(evaluate, metadata, answer_path):
+    """Project FHIR medication routes onto the pinned grader's legacy string format."""
+    try:
+        answer = json.loads(answer_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return evaluate(metadata=metadata, answer_path=answer_path)
+    if not isinstance(answer, dict) or not isinstance(answer.get("history"), list):
+        return evaluate(metadata=metadata, answer_path=answer_path)
+
+    changed = False
+    for event in answer["history"]:
+        if not isinstance(event, dict) or event.get("role") != "agent":
+            continue
+        content = event.get("content")
+        if not isinstance(content, str):
+            continue
+        line, _, body = content.partition("\n")
+        if not line.startswith("POST ") or not line.endswith("/MedicationRequest"):
+            continue
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            continue
+        if not isinstance(payload, dict) or payload.get("resourceType") != "MedicationRequest":
+            continue
+        dosages = payload.get("dosageInstruction")
+        if not isinstance(dosages, list):
+            continue
+        for dosage in dosages:
+            route = dosage.get("route") if isinstance(dosage, dict) else None
+            if (
+                isinstance(route, dict)
+                and route.keys() == {"text"}
+                and isinstance(route["text"], str)
+            ):
+                dosage["route"] = route["text"]
+                changed = True
+        event["content"] = line + "\n" + json.dumps(payload)
+
+    if not changed:
+        return evaluate(metadata=metadata, answer_path=answer_path)
+    with tempfile.TemporaryDirectory() as directory:
+        projected = Path(directory) / "answer.json"
+        projected.write_text(json.dumps(answer), encoding="utf-8")
+        return evaluate(metadata=metadata, answer_path=projected)
 
 
 if __name__ == "__main__":

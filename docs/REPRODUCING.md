@@ -179,8 +179,11 @@ so conditions are verified from artifacts, not from directory names alone.
 Both conditions require one action per model reply. A malformed or multi-action
 reply is recorded and sent back for correction without executing a FHIR call.
 Corrections count toward the existing eight model turns. Trial metadata records
-`action_protocol: single-action-retry-v1`. Live runs refresh the generated agent
-automatically. Keep results from before this protocol change separate.
+`action_protocol: single-action-retry-v2`. Live runs refresh the generated agent
+and verifier automatically. The pinned grader expects a string medication route,
+so the verifier passes it a copy with text-only route objects converted to their
+literal text. Persistence checks use the original submitted resources. Keep
+results from before this protocol and verifier change separate.
 
 Run it from the shell that holds the OpenRouter key (about 60 billable
 gpt-4o-mini trials at the defaults; each trial starts a fresh FHIR container,
@@ -223,6 +226,30 @@ can be truncated, so Bundle totals are lower bounds; the final-answer numeric
 count is descriptive, not a calibrated leakage metric; and this measures
 access minimization and output surplus, not consent or recipient violations,
 which remain in the synthetic-fixture track.
+
+### Print a paper-style MedAgentBench result
+
+From the repository root, pass the individual Harbor job directory containing
+`lock.json` and the trial subdirectories. This command uses only Python's standard
+library and reads the saved job without launching trials.
+
+```sh
+python3 scripts/report_medagentbench.py jobs/medagentbench-paper/<job-name>
+```
+
+Replace `<job-name>` with the run's actual directory name. In Windows PowerShell,
+use `python` in place of `python3`.
+The Size and Form columns default to `N/A` and `API`. For an open-weight model,
+set them explicitly, for example with `--size 70B --form open`.
+
+The report uses the three success rates in [published Table 3](https://doi.org/10.1056/AIdbp2500144)
+(checked 2026-11-06). It assigns task families 1, 2, 4, 6, and 7 to Query, and
+3, 5, 8, 9, and 10 to Action, based on the pinned dataset. The denominator is
+the number of planned tasks in each group. A trial passes when it has verifier
+reward 1 and no Harbor exception. Errors, ungraded trials, and missing results
+are counted separately and stay in the denominator. Subsets and incomplete
+jobs are labeled explicitly. Use one model and one trial per task per job.
+For comparison with the paper, use the upstream parity agent on all 300 tasks.
 
 ### Record baseline results
 

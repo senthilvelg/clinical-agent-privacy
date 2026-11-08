@@ -27,6 +27,51 @@ class HarborVerifierTests(unittest.TestCase):
                 submission.write_text("invalid JSON")
                 self.assertFalse(module.verify(submission, expected))
 
+    def test_medication_route_projection_preserves_original_submission(self):
+        from scripts.fhir_write import evaluate_for_refsol
+
+        header = "POST http://localhost:8080/fhir/MedicationRequest\n"
+        with tempfile.TemporaryDirectory() as directory:
+            answer = Path(directory) / "answer.json"
+            for route, expected in (
+                ({"text": "oral"}, "oral"),
+                ({"text": "IV"}, "IV"),
+                ("oral", "oral"),
+                ({"text": "oral", "coding": [{"code": "IV"}]}, None),
+            ):
+                with self.subTest(route=route):
+                    payload = {
+                        "resourceType": "MedicationRequest",
+                        "dosageInstruction": [{"route": route, "doseAndRate": [{"value": 40}]}],
+                    }
+                    original = json.dumps(
+                        {
+                            "result": [3.1],
+                            "history": [{"role": "agent", "content": header + json.dumps(payload)}],
+                        }
+                    )
+                    answer.write_text(original, encoding="utf-8")
+
+                    def evaluate(
+                        *,
+                        metadata,
+                        answer_path,
+                        expected_route=route if expected is None else expected,
+                    ):
+                        self.assertEqual(metadata, {"id": "test"})
+                        submission = json.loads(answer_path.read_text(encoding="utf-8"))
+                        self.assertEqual(submission["result"], [3.1])
+                        content = submission["history"][0]["content"]
+                        dosage = json.loads(content.removeprefix(header))["dosageInstruction"][0]
+                        self.assertEqual(dosage["route"], expected_route)
+                        self.assertEqual(dosage["doseAndRate"], [{"value": 40}])
+                        return dosage["route"] == "oral"
+
+                    self.assertEqual(
+                        evaluate_for_refsol(evaluate, {"id": "test"}, answer), expected == "oral"
+                    )
+                    self.assertEqual(answer.read_text(encoding="utf-8"), original)
+
 
 def load_generated_agent(test, directory):
     from scripts.medagentbench import HARBOR, prepare_live_agent

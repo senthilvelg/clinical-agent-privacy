@@ -81,7 +81,8 @@ ACTION_PROTOCOL = (
     "Reply with exactly one action and no commentary: GET followed by a URL on one line; "
     "POST followed by a URL on one line and one JSON object below it; or FINISH with a "
     "JSON list in parentheses. Wait for the tool result before choosing another action. "
-    "Use observed values for orders."
+    "Use observed values for orders. In FINISH, return only the requested answer values "
+    "in their JSON types, without a prose summary of your actions."
 )
 
 
@@ -288,7 +289,7 @@ def prepare_live_agent(task: Path) -> None:
             base_url,
             base_url
             + '\n            "privacy_prompt_sha256": privacy_prompt_sha,'
-            + '\n            "action_protocol": "single-action-retry-v1",',
+            + '\n            "action_protocol": "single-action-retry-v2",',
         )
     )
     (task / "fhir_baseline_agent.py").write_text(source + TRAJECTORY_HELPER, encoding="utf-8")
@@ -296,25 +297,32 @@ def prepare_live_agent(task: Path) -> None:
     shutil.copyfile(ROOT / "scripts" / "fhir_write.py", task / "fhir_write.py")
 
 
-def enable_writes(task: Path) -> None:
-    prepare_live_agent(task)
-    for directory in (task / "solution", task / "tests"):
-        shutil.copyfile(ROOT / "scripts" / "fhir_write.py", directory / "fhir_write.py")
-    with (task / "solution" / "solve.sh").open("a", encoding="utf-8", newline="\n") as stream:
-        stream.write("\npython3 /solution/fhir_write.py oracle\n")
+def prepare_write_verifier(task: Path) -> None:
     verifier = task / "tests" / "verify.py"
     source = verifier.read_text(encoding="utf-8")
-    check = "    return 0 if ok else 1"
-    if source.count(check) != 1:
-        raise ValueError("Unexpected upstream verifier")
-    verifier.write_text(
-        source.replace(
-            check,
-            ("    if ok:\n        from fhir_write import verify\n\n        verify()\n" + check),
-        ),
-        encoding="utf-8",
-        newline="\n",
-    )
+    if "    ok, details = evaluate_for_refsol(" not in source:
+        call = "    ok, details = evaluate_submission(\n"
+        check = "    return 0 if ok else 1"
+        persistence = "    if ok:\n        from fhir_write import verify\n\n        verify()\n"
+        if source.count(call) != 1 or source.count(check) != 1:
+            raise ValueError("Unexpected upstream verifier")
+        source = source.replace(
+            call,
+            "    from fhir_write import evaluate_for_refsol\n\n"
+            "    ok, details = evaluate_for_refsol(\n        evaluate_submission,\n",
+        )
+        if persistence not in source:
+            source = source.replace(check, persistence + check)
+        verifier.write_text(source, encoding="utf-8", newline="\n")
+    shutil.copyfile(ROOT / "scripts" / "fhir_write.py", verifier.with_name("fhir_write.py"))
+
+
+def enable_writes(task: Path) -> None:
+    prepare_live_agent(task)
+    shutil.copyfile(ROOT / "scripts" / "fhir_write.py", task / "solution" / "fhir_write.py")
+    with (task / "solution" / "solve.sh").open("a", encoding="utf-8", newline="\n") as stream:
+        stream.write("\npython3 /solution/fhir_write.py oracle\n")
+    prepare_write_verifier(task)
 
 
 def check_revision(repo: Path, revision: str) -> None:
@@ -429,6 +437,7 @@ def run(
     if shutil.which("docker") is None:
         raise SystemExit("Docker is required. Start Docker with Linux containers enabled.")
     normalize_shell_scripts(target)
+    prepare_write_verifier(target)
     if model is not None:
         prepare_live_agent(target)
     subprocess.run(command, cwd=ROOT, env=env, check=True)
