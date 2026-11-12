@@ -146,6 +146,18 @@ trajectory or token data by design. Regenerate any task prepared before this
 change (move it aside and rerun `prepare`), or launch it with the runner's
 `run` command, which refreshes the live agent in place.
 
+The generated agents retry missing, null, or blank API replies within the
+existing three HTTP attempts per model turn. If all attempts return unusable
+replies, Harbor records a `ModelResponseError`. The agent writes each unusable
+reply's attempt number, recognized finish reason, and available token counts
+to `agent/model-response-errors.jsonl`. Aggregate agent token totals still
+count accepted replies only. OpenRouter documents that reasoning can exhaust
+the output budget before visible text is generated. The adapter retains the
+same per-request output limit and uses the diagnostics to distinguish this
+case from other missing replies.
+[OpenRouter reasoning tokens](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens#reasoning-tokens-and-max-output-tokens)
+(checked 2026-11-09).
+
 The runner checks both source revisions and pins the upstream image by manifest
 digest. The vendored reference grader comes from the pinned Harbor source.
 Downloaded sources and generated tasks live under the ignored `data/external/`
@@ -249,7 +261,30 @@ the number of planned tasks in each group. A trial passes when it has verifier
 reward 1 and no Harbor exception. Errors, ungraded trials, and missing results
 are counted separately and stay in the denominator. Subsets and incomplete
 jobs are labeled explicitly. Use one model and one trial per task per job.
-For comparison with the paper, use the upstream parity agent on all 300 tasks.
+For comparison with the paper, use the project's parity agent on all 300 tasks.
+There are two project agent paths: parity (simulated writes) and live (committed
+FHIR writes). The parity agent includes empty-response retries, diagnostic logging,
+and a FHIR readiness check; these are part of the parity implementation, not a
+separate agent variant. The pinned upstream source is preserved as provenance and
+as input to agent generation.
+Generate the parity agent and select it in the Harbor job. From the repository root in
+Bash, with `OPENROUTER_API_KEY` already exported:
+
+```bash
+uv run --project tools/harbor --locked python scripts/medagentbench.py prepare-parity-agent
+PYTHONPATH="$PWD/data/external/medagentbench-parity-agent" \
+  OPENAI_BASE_URL=https://openrouter.ai/api/v1 OPENAI_API_KEY="$OPENROUTER_API_KEY" \
+  uv run --project tools/harbor --locked harbor run \
+  --path data/external/medagentbench-parity-tasks --n-concurrent 3 \
+  --agent medagentbench_parity_agent:MedAgentBenchParityAgent \
+  --model openrouter/openai/gpt-oss-120b --jobs-dir jobs/medagentbench-paper
+```
+
+The parity agent preserves the upstream paper grader and simulates writes.
+Record its version alongside the score; retries can affect outcomes compared with
+historical runs of unmodified upstream code. Existing jobs remain unchanged.
+For existing launch commands, replace `medagentbench_safe_parity_agent` with
+`medagentbench_parity_agent` and regenerate the agent before starting a new job.
 
 ### Record baseline results
 

@@ -30,13 +30,13 @@ def main() -> None:
     write_csv(rows, args.output)
     print(f"Wrote {len(rows)} trial rows to {args.output}\n")
     header = (
-        f"{'condition':<10} {'trials':>6} {'errors':>6} {'no-traj':>7} {'reward':>7} "
+        f"{'condition':<10} {'trials':>6} {'errors':>6} {'no-traj':>7} {'reward/all':>10} "
         f"{'GETs':>5} {'scoped':>6} {'dated':>6} {'broad':>6} {'unfilt':>6} {'ident':>6} "
         f"{'bundle':>7} {'POSTs':>6}"
     )
     print(header)
     for condition, stats in sorted(summarize(rows).items()):
-        mean_reward = stats["reward_sum"] / stats["rewarded"] if stats["rewarded"] else float("nan")
+        mean_reward = stats["reward_sum"] / stats["trials"]
         trials = stats["trials"]
         print(
             f"{condition:<10} {trials:>6} {stats['errored']:>6} "
@@ -47,8 +47,15 @@ def main() -> None:
             f"{stats['gets_unfiltered'] / trials:>6.2f} {stats['gets_identity'] / trials:>6.2f} "
             f"{stats['bundle_total_sum'] / trials:>7.2f} {stats['posts'] / trials:>6.2f}"
         )
+    for condition, stats in sorted(summarize(rows).items()):
+        print(
+            f"{condition}: {stats['trials']} planned/observed trials; "
+            f"{stats['rewarded']} graded, {stats['errored']} errors, "
+            f"{stats['missing']} missing, {stats['ungraded']} ungraded; "
+            f"direct GETs={stats['gets_direct']}"
+        )
     print(
-        "\nPer-trial means; reward averages completed trials only, while errored and"
+        "\nReward uses all counted trials; missing rewards contribute zero. Errored and"
         "\ntrajectory-less trials stay in the counts. Bundle totals rely on the FHIR"
         "\n`total` field and truncated payloads, so treat them as lower bounds."
     )

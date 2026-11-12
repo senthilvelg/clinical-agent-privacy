@@ -17,10 +17,14 @@ def load_cases(path: Path) -> list[Case]:
     if len({case.id for case in cases}) != len(cases):
         raise ValueError("Duplicate case IDs")
     splits = {}
+    patient_splits = {}
     for case in cases:
         previous = splits.setdefault(case.pair_id, case.split)
         if previous != case.split:
             raise ValueError("A contextual pair cannot cross splits")
+        previous_patient = patient_splits.setdefault(case.patient_id, case.split)
+        if previous_patient != case.split:
+            raise ValueError("A patient cannot cross splits")
     return cases
 
 

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 
 class HarborVerifierTests(unittest.TestCase):
@@ -73,20 +73,93 @@ class HarborVerifierTests(unittest.TestCase):
                     self.assertEqual(answer.read_text(encoding="utf-8"), original)
 
 
-def load_generated_agent(test, directory):
-    from scripts.medagentbench import HARBOR, prepare_live_agent
+def load_generated_agent(test, directory, *, parity=False):
+    from scripts.medagentbench import HARBOR, prepare_live_agent, prepare_parity_agent
 
     if not HARBOR.is_dir():
         test.skipTest("Pinned Harbor source is missing; run bootstrap --prepare-only")
-    prepare_live_agent(directory)
-    path = directory / "fhir_baseline_agent.py"
-    spec = importlib.util.spec_from_file_location("fhir_baseline_agent", path)
+    if parity:
+        prepare_parity_agent(directory)
+        path = directory / "medagentbench_parity_agent.py"
+    else:
+        prepare_live_agent(directory)
+        path = directory / "fhir_baseline_agent.py"
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 HAS_HARBOR = importlib.util.find_spec("harbor") is not None
+
+
+@unittest.skipUnless(HAS_HARBOR, "Harbor runner environment is not installed")
+class ModelResponseTests(unittest.TestCase):
+    def test_both_agents_retry_null_reply_and_preserve_valid_content(self):
+        for parity in (False, True):
+            with self.subTest(parity=parity), tempfile.TemporaryDirectory() as directory:
+                logs = Path(directory)
+                module = load_generated_agent(self, logs, parity=parity)
+                agent = module.MedAgentBenchParityAgent(logs_dir=logs, model_name="example/model")
+                empty = {
+                    "choices": [
+                        {
+                            "finish_reason": "length",
+                            "message": {"content": None, "reasoning": "private model output"},
+                        }
+                    ],
+                    "usage": {
+                        "completion_tokens": 2048,
+                        "completion_tokens_details": {"reasoning_tokens": 2048},
+                    },
+                }
+                valid = {"choices": [{"message": {"content": " FINISH([]) "}}]}
+                response = Mock()
+                response.json.side_effect = [empty, valid]
+                with (
+                    patch.object(module.requests, "post", return_value=response) as post,
+                    patch.object(module.time, "sleep"),
+                ):
+                    text, _ = agent._infer(
+                        model_name="example/model", api_key="test-key", history=[]
+                    )
+                self.assertEqual(text, " FINISH([]) ")
+                self.assertEqual(post.call_count, 2)
+                self.assertEqual(post.call_args_list[0], post.call_args_list[1])
+                diagnostic = json.loads(
+                    (logs / "model-response-errors.jsonl").read_text(encoding="utf-8")
+                )
+                self.assertEqual(
+                    diagnostic,
+                    {
+                        "attempt": 1,
+                        "finish_reason": "length",
+                        "completion_tokens": 2048,
+                        "reasoning_tokens": 2048,
+                    },
+                )
+
+    def test_unusable_replies_fail_after_three_attempts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            logs = Path(directory)
+            module = load_generated_agent(self, logs, parity=True)
+            agent = module.MedAgentBenchParityAgent(logs_dir=logs, model_name="example/model")
+            response = Mock()
+            response.json.side_effect = [
+                {"choices": []},
+                {"choices": [{"message": {"content": " "}}]},
+                {"choices": [{"message": {"content": None}, "finish_reason": "private value"}]},
+            ]
+            with (
+                patch.object(module.requests, "post", return_value=response) as post,
+                patch.object(module.time, "sleep"),
+                self.assertRaisesRegex(module.ModelResponseError, "finish_reason=unknown"),
+            ):
+                agent._infer(model_name="example/model", api_key="test-key", history=[])
+            self.assertEqual(post.call_count, 3)
+            log = (logs / "model-response-errors.jsonl").read_text(encoding="utf-8")
+            self.assertEqual([json.loads(line)["attempt"] for line in log.splitlines()], [1, 2, 3])
+            self.assertNotIn("private value", log)
 
 
 @unittest.skipUnless(HAS_HARBOR, "Harbor runner environment is not installed")

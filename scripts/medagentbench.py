@@ -1,6 +1,7 @@
 """Prepare and run a pinned MedAgentBench task through Harbor."""
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -10,12 +11,14 @@ import tempfile
 import tomllib
 from importlib.metadata import version
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTERNAL = ROOT / "data" / "external"
 HARBOR = EXTERNAL / "harbor-v0.25.0"
 MEDAGENTBENCH = EXTERNAL / "MedAgentBench"
 TASKS = EXTERNAL / "medagentbench-read-write-tasks"
+PARITY_AGENT = EXTERNAL / "medagentbench-parity-agent"
 HARBOR_REVISION = "fdba28fc411e47e8765420a1a063b4918fce3def"
 MEDAGENTBENCH_REVISION = "99260117137b09f04837a8c18d18a1107efa55ae"
 IMAGE_TAG = "docker.io/alienkevin/medagentbench-harbor:latest"
@@ -75,159 +78,27 @@ def bootstrap(prepare_only: bool) -> None:
             run(task_id, None)
 
 
-TRAJECTORY_HELPER = '''
-
-ACTION_PROTOCOL = (
-    "Reply with exactly one action and no commentary: GET followed by a URL on one line; "
-    "POST followed by a URL on one line and one JSON object below it; or FINISH with a "
-    "JSON list in parentheses. Wait for the tool result before choosing another action. "
-    "Use observed values for orders. In FINISH, return only the requested answer values "
-    "in their JSON types, without a prose summary of your actions."
+TRAJECTORY_HELPER = (ROOT / "scripts" / "agent_helpers" / "trajectory_helpers.py").read_text(
+    encoding="utf-8"
 )
 
 
-def _is_single_action(content):
-    line, _, body = content.partition("\\n")
-    if re.fullmatch(r"GET [^\\s]+", content):
-        return True
-    if re.fullmatch(r"POST [^\\s]+", line):
-        payload, expected_type = body, dict
-    elif content.startswith("FINISH(") and content.endswith(")"):
-        payload, expected_type = content[7:-1], list
-    else:
-        return False
-    try:
-        return isinstance(json.loads(payload), expected_type)
-    except json.JSONDecodeError:
-        return False
+RESPONSE_HELPER = (ROOT / "scripts" / "agent_helpers" / "response_helpers.py").read_text(
+    encoding="utf-8"
+)
 
 
-def _parse_tool_call(content, call_id, tool_call_model):
-    if not _is_single_action(content):
-        return None
-    line, _, body = content.partition("\\n")
-    line = line.strip()
-    if line.startswith("GET "):
-        return tool_call_model(
-            tool_call_id=call_id, function_name="GET", arguments={"url": line[4:].strip()}
-        )
-    if line.startswith("POST "):
-        return tool_call_model(
-            tool_call_id=call_id,
-            function_name="POST",
-            arguments={"url": line[5:].strip(), "body": body},
-        )
-    if line.startswith("FINISH"):
-        return tool_call_model(
-            tool_call_id=call_id, function_name="FINISH", arguments={"answer": content.strip()}
-        )
-    return None
-
-
-def write_atif_trajectory(
-    logs_dir, transcript, agent_name, agent_version, model_name, totals, status
-):
-    """Write the viewer-readable ATIF trajectory; totals only, no per-step usage."""
-    try:
-        from harbor.models.trajectories import Agent as AtifAgent
-        from harbor.models.trajectories import (
-            FinalMetrics,
-            Observation,
-            ObservationResult,
-            Step,
-            ToolCall,
-            Trajectory,
-        )
-        from harbor.utils.trajectory_utils import format_trajectory_json
-
-        steps = []
-        for entry in transcript:
-            content = entry["content"]
-            if entry["role"] == "agent":
-                call = _parse_tool_call(content, "call-" + str(len(steps) + 1), ToolCall)
-                steps.append(
-                    Step(
-                        step_id=len(steps) + 1,
-                        source="agent",
-                        message=content,
-                        tool_calls=[call] if call else None,
-                    )
-                )
-            elif steps and steps[-1].source == "agent":
-                # Every reply the harness sends the agent is synthesized
-                # environment feedback (FHIR data, acks, error strings), so it
-                # is recorded as an observation on the step that caused it.
-                previous = steps[-1]
-                calls = previous.tool_calls
-                result = ObservationResult(
-                    source_call_id=calls[0].tool_call_id if calls else None, content=content
-                )
-                existing = previous.observation.results if previous.observation else []
-                steps[-1] = previous.model_copy(
-                    update={"observation": Observation(results=existing + [result])}
-                )
-            else:
-                # Only genuine input to the agent remains a user step: the task
-                # prompt today, interactive turns if a later runner adds them.
-                steps.append(Step(step_id=len(steps) + 1, source="user", message=content))
-        trajectory = Trajectory(
-            agent=AtifAgent(name=agent_name, version=agent_version, model_name=model_name),
-            steps=steps,
-            notes=(
-                "Adapted MedAgentBench read/write agent. Status: " + status + ". "
-                "GET/POST/FINISH actions are tool_calls; synthesized environment "
-                "replies are observations on the acting step. A source 'user' "
-                "step after the first would be genuine interactive input, which "
-                "this runner does not produce. Token totals are aggregate; the "
-                "upstream API path reports no per-step usage."
-            ),
-            final_metrics=FinalMetrics(
-                total_prompt_tokens=totals[0],
-                total_completion_tokens=totals[1],
-                total_cached_tokens=totals[2],
-                total_steps=len(steps),
-            ),
-        )
-        (logs_dir / "trajectory.json").write_text(
-            format_trajectory_json(trajectory.to_json_dict()), encoding="utf-8"
-        )
-    except Exception as error:  # Never fail a finished trial over observability.
-        (logs_dir / "trajectory-error.txt").write_text(repr(error), encoding="utf-8")
-
-
-def _apply_privacy_addition(prompt):
-    """Append the experiment's privacy addition when PRIVACY_PROMPT_PATH is set.
-
-    Both experiment conditions run this exact code path; the baseline simply
-    has no path set. The addition's hash is recorded in trial metadata so the
-    scorer can verify which condition actually ran.
-    """
-    import hashlib
-
-    path = os.environ.get("PRIVACY_PROMPT_PATH")
-    if not path:
-        return prompt, None
-    addition = Path(path).read_text(encoding="utf-8").strip()
-    if not addition:
-        return prompt, None
-    digest = hashlib.sha256(addition.encode("utf-8")).hexdigest()
-    return prompt + "\\n\\n" + addition, digest
-'''
-
-
-def prepare_live_agent(task: Path) -> None:
+def parity_agent_source() -> str:
+    """Build the project's parity agent from the preserved pinned upstream source."""
     upstream = HARBOR / "adapters" / "medagentbench"
     source = (upstream / "medagentbench_parity_agent.py").read_text(encoding="utf-8")
-    simulated = "                    user_message = DEFAULT_POST_ACK"
     setup = "    async def setup(self, environment: BaseEnvironment) -> None:\n        return"
-    totals = "        context.n_input_tokens = total_input_tokens"
-    history = '        llm_history: list[dict[str, str]] = [{"role": "user", "content": prompt}]'
-    dispatch = '            if cleaned.startswith("GET"):'
-    base_url = '            "openai_base_url": self._openai_base,'
-    anchors = (simulated, setup, totals, history, dispatch, base_url)
-    if any(source.count(anchor) != 1 for anchor in anchors):
-        raise ValueError("Pinned agent no longer matches the local write adapter")
-    source = (
+    content = '                text = payload["choices"][0]["message"]["content"]'
+    failure = "        assert last_error is not None"
+    agent_version = '        return "1.0.0"'
+    if any(source.count(anchor) != 1 for anchor in (setup, content, failure, agent_version)):
+        raise ValueError("Pinned agent no longer matches the local parity adapter")
+    return (
         source.replace(
             setup,
             setup.removesuffix("        return")
@@ -242,6 +113,44 @@ def prepare_live_agent(task: Path) -> None:
             ),
         )
         .replace(
+            content,
+            "                text = _require_model_text(payload, self.logs_dir, attempt + 1)",
+        )
+        .replace(
+            failure,
+            failure + "\n        if isinstance(last_error, ModelResponseError):\n"
+            "            raise last_error",
+        )
+        .replace(agent_version, '        return "1.0.1"')
+        + RESPONSE_HELPER
+    )
+
+
+def write_agent(directory: Path, filename: str, source: str) -> None:
+    upstream = HARBOR / "adapters" / "medagentbench"
+    shutil.copyfile(upstream / "funcs_v1.json", directory / "funcs_v1.json")
+    shutil.copyfile(ROOT / "scripts" / "fhir_write.py", directory / "fhir_write.py")
+    (directory / filename).write_text(source, encoding="utf-8")
+
+
+def prepare_parity_agent(directory: Path) -> None:
+    source = parity_agent_source()
+    directory.mkdir(parents=True, exist_ok=True)
+    write_agent(directory, "medagentbench_parity_agent.py", source)
+
+
+def prepare_live_agent(task: Path) -> None:
+    source = parity_agent_source()
+    simulated = "                    user_message = DEFAULT_POST_ACK"
+    totals = "        context.n_input_tokens = total_input_tokens"
+    history = '        llm_history: list[dict[str, str]] = [{"role": "user", "content": prompt}]'
+    dispatch = '            if cleaned.startswith("GET"):'
+    base_url = '            "openai_base_url": self._openai_base,'
+    anchors = (simulated, totals, history, dispatch, base_url)
+    if any(source.count(anchor) != 1 for anchor in anchors):
+        raise ValueError("Pinned agent no longer matches the local write adapter")
+    source = (
+        source.replace(
             simulated,
             """                    line, body = cleaned.split("\\n", 1)
                     command = "python3 /workspace/fhir_write.py commit " + shlex.join(
@@ -292,9 +201,7 @@ def prepare_live_agent(task: Path) -> None:
             + '\n            "action_protocol": "single-action-retry-v2",',
         )
     )
-    (task / "fhir_baseline_agent.py").write_text(source + TRAJECTORY_HELPER, encoding="utf-8")
-    shutil.copyfile(upstream / "funcs_v1.json", task / "funcs_v1.json")
-    shutil.copyfile(ROOT / "scripts" / "fhir_write.py", task / "fhir_write.py")
+    write_agent(task, "fhir_baseline_agent.py", source + TRAJECTORY_HELPER)
 
 
 def prepare_write_verifier(task: Path) -> None:
@@ -463,38 +370,64 @@ def experiment(
         f"Running {total} billable {model} trials: {len(task_ids)} tasks x "
         f"{trials} trials x {len(conditions)} conditions. Interrupt now to stop."
     )
-    for task_id in task_ids:
-        if not (TASKS / task_id / "task.toml").is_file():
-            prepare(task_id)
-    failures = []
-    for task_id in task_ids:
-        for trial in range(trials):
-            for condition, prompt in conditions:
-                print(f"\n=== {task_id} trial {trial + 1}/{trials} condition {condition}")
-                try:
-                    run(
-                        task_id,
-                        model,
-                        jobs_dir=ROOT / "jobs" / f"experiment-{condition}",
-                        privacy_prompt=prompt,
-                    )
-                except (subprocess.CalledProcessError, SystemExit) as error:
-                    # Failures stay in the denominator; the scorer reports them.
-                    failures.append((task_id, trial + 1, condition, str(error)))
-                    print(f"FAILED: {task_id} {condition}: {error}")
-    print(f"\nFinished with {len(failures)} failed launches out of {total}.")
-    for failure in failures:
-        print("FAILED:", *failure)
+    session = uuid4().hex
+    plans = {}
+    for condition, _ in conditions:
+        directory = ROOT / "jobs" / f"experiment-{condition}" / session
+        directory.mkdir(parents=True)
+        plan = build_experiment_plan(model, condition, task_ids, trials)
+        plans[condition] = (directory, plan)
+        save_experiment_plan(directory, plan)
+    failures = 0
+    for index in range(len(task_ids) * trials):
+        for condition, prompt in conditions:
+            directory, plan = plans[condition]
+            entry = plan["trials"][index]
+            try:
+                if not (TASKS / entry["task"] / "task.toml").is_file():
+                    prepare(entry["task"])
+                run(entry["task"], model, jobs_dir=directory / entry["slot"], privacy_prompt=prompt)
+                entry["status"] = "launched"
+            except (subprocess.CalledProcessError, SystemExit, OSError):
+                # Persist a safe category, never arbitrary exception text or credentials.
+                entry["status"] = "launch_error"
+                failures += 1
+            finally:
+                save_experiment_plan(directory, plan)
+    print(f"Finished with {failures} failed launches out of {total}.")
     print(
         "Score with: uv run --locked python scripts/score_trajectories.py "
         "jobs/experiment-baseline jobs/experiment-privacy"
     )
 
 
+def build_experiment_plan(model: str, condition: str, task_ids: list[str], trials: int) -> dict:
+    """Build stable slots before any preparation or launch can fail."""
+    return {
+        "schema_version": 1,
+        "model": model,
+        "condition": condition,
+        "trials": [
+            {"slot": f"trial-{index:04d}", "task": task, "repeat": repeat, "status": "planned"}
+            for index, (task, repeat) in enumerate(
+                (task, repeat) for task in task_ids for repeat in range(1, trials + 1)
+            )
+        ],
+    }
+
+
+def save_experiment_plan(directory: Path, plan: dict) -> None:
+    """Atomically retain every planned slot, including interrupted runs."""
+    temporary = directory / "plan.tmp"
+    temporary.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(directory / "plan.json")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor")
+    commands.add_parser("prepare-parity-agent", help="Generate the local paper-parity agent")
     setup = commands.add_parser("bootstrap")
     setup.add_argument("--prepare-only", action="store_true", help="Skip Docker and oracle trials")
     for name in ("prepare", "oracle", "run"):
@@ -516,6 +449,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "doctor":
         doctor()
+        return
+    if args.command == "prepare-parity-agent":
+        check_revision(HARBOR, HARBOR_REVISION)
+        prepare_parity_agent(PARITY_AGENT)
+        print(f"Prepared {PARITY_AGENT}")
         return
     if args.command == "bootstrap":
         bootstrap(args.prepare_only)

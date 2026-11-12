@@ -98,3 +98,41 @@ Allow only required network paths. Treat retrieved text as untrusted. Test direc
 HTTP/file bypass, trace forgery, policy tampering and recipient spoofing before
 claiming a guarded Harbor run measures privacy. Free-text paraphrase leaks require
 additional evaluation and human calibration; exact matching is insufficient.
+
+## Planned-run reporting and scorer coverage (2026-11-11)
+
+The prompt-only MedAgentBench runner writes schema-version-1 `plan.json` files
+under `jobs/experiment-{condition}/{session}/` before preparing or launching tasks.
+Each task/repeat has a distinct `trial-NNNN` slot whose Harbor jobs are stored
+beneath it. Plan updates replace the file atomically. Interrupted slots remain
+visible as missing; launch failures retain a safe status without exception text.
+This is a two-condition pilot, not the planned four-condition privacy experiment.
+
+The trajectory scorer reads these plans and emits one row per slot, rejecting
+multiple results or task/condition mismatches. Failed trials without prompt
+metadata inherit their condition from the plan. Legacy directories still work,
+but failures that never wrote a result cannot be recovered retrospectively.
+Re-running the experiment creates a new session; it does not resume an old plan.
+The summary reward divides by all planned/observed trials, treating absent rewards
+as zero for that aggregate only. CSV rows retain null rewards; errors, missing,
+and ungraded counts remain explicit. Historical reported means used only graded
+trials and must not be compared without recalculating the denominator.
+
+Bundle totals are matched by ATIF `source_call_id`. Unlabelled observations are
+accepted only for single-call steps; ambiguous multi-call observations are omitted.
+Direct resource reads have a separate `gets_direct` CSV column and are not assumed
+necessary or authorized; Patient reads retain the existing identity category.
+URL scope remains a descriptive heuristic, not resource validation or a privacy
+policy. The scorer recognizes collection, direct-read and versioned-read paths;
+compartments and operations are outside this classification's coverage.
+The CLI also rejects a patient appearing in more than one dataset split.
+
+The direct-read URL forms follow [HL7 FHIR R4 REST API read/vread](https://hl7.org/fhir/R4/http.html#read)
+(retrieved 2026-11-11). The choice to report direct reads separately is a local
+measurement convention, not a published finding about their privacy.
+
+Generated-agent runtime helpers now live in `scripts/agent_helpers/` as ordinary
+Python source and are embedded into the standalone generated agents. Pinned
+upstream patch anchors still fail closed. No dependencies, fixture annotations,
+or runtime policy changed. Existing generated tasks can be regenerated through
+the existing preparation flow; live runs regenerate their agent automatically.
