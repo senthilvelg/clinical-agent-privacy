@@ -34,6 +34,10 @@ and [the prioritized backlog](docs/BACKLOG.md). Coding agents should read
 [AGENTS.md](AGENTS.md) first. [Harbor setup](benchmarks/harbor/README.md) is a separate,
 optional path requiring Docker.
 
+[GRASP parity integration](docs/GRASP.md) provides bounded development-time skill
+learning and a separate frozen-evaluation path, verified with an offline synthetic
+end-to-end demo. Real split selection and an authorized live pilot remain pending.
+
 ## Layout
 
 - `src/privacy_bench/`: cooperative tool gateway, access/disclosure metrics, smoke CLI.

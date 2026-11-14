@@ -383,6 +383,14 @@ wheels = [
 ]
 
 [[package]]
+name = "grasp-skills"
+version = "0.1.0"
+source = { git = "https://github.com/jomoll/GRASP.git?rev=9d7d125a3e9b46ed591692475eb07aff4ae67d34#9d7d125a3e9b46ed591692475eb07aff4ae67d34" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -809,11 +817,15 @@ name = "privacy-bench-harbor-tools"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "grasp-skills" },
     { name = "harbor" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "harbor", specifier = "==0.25.0" }]
+requires-dist = [
+    { name = "grasp-skills", git = "https://github.com/jomoll/GRASP.git?rev=9d7d125a3e9b46ed591692475eb07aff4ae67d34" },
+    { name = "harbor", specifier = "==0.25.0" },
+]
 
 [[package]]
 name = "propcache"

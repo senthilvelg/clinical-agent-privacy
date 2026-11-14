@@ -1,5 +1,13 @@
 # Reproducing the project
 
+## GRASP parity-agent integration
+
+See [GRASP reproduction and limitations](GRASP.md) for the pinned implementation,
+offline end-to-end demo, separate development/frozen-evaluation commands, split
+manifest requirements, and artifact schema. The integration uses the separately
+locked Harbor environment; it does not add GRASP to the core environment. The real
+experimental split and live-model spend remain owner decisions.
+
 ## MedAgentBench baseline with Harbor and OpenRouter
 
 ### Windows guided setup

@@ -33,6 +33,11 @@ episode resets all patient/task state; no real network messages.
 
 ## P2 - Real model agent and four-condition runner
 
+Scoped progress: [GRASP parity integration](GRASP.md) implements bounded learning
+and frozen-library evaluation through the existing parity agent, with offline
+bridge tests. The four-condition privacy runner and its P0/P1 dependencies remain
+open; no real GRASP experimental split or live-model finding is claimed.
+
 Depends on P0/P1; model/budget selection needs owner input before paid runs.
 Scope: new src/privacy_bench/agents/, configs/, prompts/. Add one provider-neutral
 agent interface with scripted and live-model implementations. Use a bounded tool

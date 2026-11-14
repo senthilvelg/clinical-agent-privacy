@@ -1,5 +1,11 @@
 # Experiment protocol v0.1
 
+The [GRASP parity-agent integration](GRASP.md) is a separate skill-learning study:
+development/validation select a bounded library, and test evaluation freezes it.
+It preserves the simulated-write parity protocol and does not implement or replace
+the four-condition privacy-enforcement matrix below. Its verified outcomes are
+synthetic offline integration controls, not live-model research results.
+
 ## Hypotheses and conditions
 
 Hypotheses, not findings: tool guards reduce executed unauthorized actions;

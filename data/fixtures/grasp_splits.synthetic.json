@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "version": "synthetic-offline-v1",
+  "synthetic": true,
+  "splits": {
+    "dev": [
+      {"id": "synthetic_dev", "patient_id": "synthetic-p1"},
+      {"id": "synthetic_control", "patient_id": "synthetic-p4"}
+    ],
+    "val": [{"id": "synthetic_val", "patient_id": "synthetic-p2"}],
+    "test": [{"id": "synthetic_test", "patient_id": "synthetic-p3"}]
+  }
+}

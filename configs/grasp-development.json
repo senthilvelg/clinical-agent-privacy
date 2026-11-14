@@ -1,0 +1,18 @@
+{
+  "learning": true,
+  "model": {
+    "model_name": "openai/gpt-4o-mini",
+    "api_base": "https://openrouter.ai/api/v1"
+  },
+  "tasks_root": "data/external/medagentbench-parity-tasks",
+  "cycle": {
+    "epochs": 1,
+    "update_every": 2,
+    "batch_concurrency": 1,
+    "max_proposals": 1,
+    "max_learned_skills": 3,
+    "grpo_k": 2,
+    "grpo_eval_n": 4,
+    "seed": 1
+  }
+}
