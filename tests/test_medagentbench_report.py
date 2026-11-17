@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from scripts.report_medagentbench import PAPER_TASKS, report
+from privacy_bench.medagentbench_report import PAPER_TASKS, report
 
 
 class MedAgentBenchReportTests(unittest.TestCase):

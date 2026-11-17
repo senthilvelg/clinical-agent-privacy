@@ -40,7 +40,10 @@ end-to-end demo. Real split selection and an authorized live pilot remain pendin
 
 ## Layout
 
-- `src/privacy_bench/`: cooperative tool gateway, access/disclosure metrics, smoke CLI.
+- `src/privacy_bench/`: cooperative tool gateway, access/disclosure metrics, smoke CLI,
+  trajectory scorer, and the MedAgentBench report.
+- `scripts/`: Harbor-side MedAgentBench and GRASP runners, platform setup, and thin
+  launchers for packaged commands.
 - `tests/`: policy, utility, paired-context, and Harbor verifier regression checks.
 - `data/fixtures/`: hand-authored synthetic development cases and annotation notes.
 - `configs/experiments.toml`: planned baseline/instructions/rules/combined matrix.
@@ -48,13 +51,13 @@ end-to-end demo. Real split selection and an authorized live pilot remain pendin
 - `benchmarks/harbor/`: self-contained task-format plumbing example.
 - `tools/harbor/`: separately locked Harbor runner environment.
 - `docs/`: reproduction, research, experiment protocol, and contributor handoffs.
+- `docs/decisions/`: numbered records of layout and design decisions.
 - `.github/workflows/ci.yml`: offline checks configured for three operating systems.
 
 Original proposal PDFs, comments, archives, and LaTeX templates remain in place.
 The existing LaTeX file named as a proposal is still template content; the PDFs
-are the substantive proposal sources. This folder did not initially contain a Git
-repository. Initialize Git and select a project license before sharing; no license
-has been assigned to your original work automatically.
+are the substantive proposal sources. No license has been selected yet; choose one
+before sharing the repository.
 
 ## Scope
 

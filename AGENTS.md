@@ -7,6 +7,33 @@ Pick one backlog item and state its acceptance criteria before implementing it.
 Preserve the original proposal PDFs, comments, archives, and LaTeX sources.
 Do not treat the existing template TeX as the project specification.
 
+## Where code goes
+
+| Path | What belongs there | Environment |
+| --- | --- | --- |
+| `src/privacy_bench/` | Standard-library logic: simulator, policy gateway, metrics, trajectory scorer, reports, their CLIs | core |
+| `scripts/medagentbench.py`, `scripts/fhir_write.py`, `scripts/agent_helpers/` | Harbor-side MedAgentBench preparation, generated-agent helpers, FHIR write check | Harbor |
+| `scripts/grasp_medagentbench/` | GRASP integration. Its module path is embedded in generated executors; do not rename | Harbor |
+| `scripts/*.py` launchers, `scripts/setup/`, `scripts/*.sh` | Thin entry points and platform setup. No logic | either |
+| `tests/` | Tests that run in the core environment; Harbor-dependent cases skip when sources are absent | core |
+| `tools/harbor/` | Harbor environment definition and tests that need Harbor or GRASP installed | Harbor |
+| `data/fixtures/`, `configs/`, `prompts/` | Synthetic cases, experiment and split configuration, versioned prompt additions | n/a |
+| `benchmarks/harbor/` | Generated Harbor task-format example; edit the generator, not the output | n/a |
+| `docs/`, `docs/decisions/` | Protocols and guides; one-page numbered decision records | n/a |
+
+Rules for placing new work:
+
+- Put logic in a package module with tests. A file in `scripts/` that only starts
+  packaged code must stay a launcher.
+- Code that imports Harbor or GRASP must not be imported by `src/privacy_bench/`.
+- Do not add a top-level directory, an environment, or a dependency without a
+  record in `docs/decisions/`.
+- Refactors keep documented commands working and state how unchanged behaviour
+  was checked (tests, generated-file hashes, scorer output).
+
+See [decision 0001](docs/decisions/0001-repository-layout.md) for the reasons and
+the open items.
+
 ## Environment and checks
 
 For the Docker baseline, follow the [host setup and bootstrap guide](benchmarks/harbor/MEDAGENTBENCH.md).
@@ -24,6 +51,13 @@ uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked python -m unittest discover -s tests -v
 uv run --locked privacy-bench
+```
+
+Harbor-side tests run in the Harbor environment:
+
+```sh
+uv run --project tools/harbor --locked python -B -m unittest discover -s tools/harbor/tests -v
+PYTHONPATH=src uv run --project tools/harbor --locked python -B -m unittest discover -s tests -v
 ```
 
 For approved dependency changes update pyproject.toml and regenerate uv.lock;
