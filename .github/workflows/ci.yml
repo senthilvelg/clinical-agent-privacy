@@ -25,4 +25,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.12.18"
+      # These tests read the pinned upstream sources; fetch them without Docker.
+      - run: uv run --project tools/harbor --locked python scripts/medagentbench.py bootstrap --prepare-only
       - run: uv run --project tools/harbor --locked python -B -m unittest discover -s tools/harbor/tests -v
+      - run: uv run --project tools/harbor --locked python -B -m unittest discover -s tests -v
