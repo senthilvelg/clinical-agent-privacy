@@ -1,0 +1,62 @@
+"""Documented script paths must keep working after logic moves into the package."""
+
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def launch(script, *arguments):
+    # -I ignores PYTHONPATH and the working directory, as a bare interpreter would.
+    return subprocess.run(
+        [sys.executable, "-I", str(ROOT / "scripts" / script), *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+class LauncherTests(unittest.TestCase):
+    def test_report_launcher_reaches_the_packaged_report(self):
+        result = launch("report_medagentbench.py", "--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("usage: report_medagentbench.py", result.stdout)
+        self.assertIn("Print paper-style success rates", result.stdout)
+
+    def test_report_launcher_reports_unreadable_jobs_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = launch("report_medagentbench.py", directory)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Cannot report", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_score_launcher_reaches_the_packaged_scorer(self):
+        result = launch("score_trajectories.py", "--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("usage: score_trajectories.py", result.stdout)
+
+    def test_score_launcher_refuses_to_report_when_no_trials_exist(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = launch("score_trajectories.py", directory, "--output", directory + "/s.csv")
+            self.assertFalse(Path(directory, "s.csv").exists())
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("No trials found", result.stderr)
+
+    def test_runner_launcher_reaches_the_packaged_cli(self):
+        # Runs in an environment that installs the package, as documented.
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "medagentbench.py"), "run", "--model", "bad"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("usage: medagentbench.py", result.stderr)
+        self.assertIn("Use an OpenRouter provider/model ID", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

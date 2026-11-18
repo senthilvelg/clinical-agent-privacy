@@ -28,7 +28,7 @@ class HarborVerifierTests(unittest.TestCase):
                 self.assertFalse(module.verify(submission, expected))
 
     def test_medication_route_projection_preserves_original_submission(self):
-        from scripts.fhir_write import evaluate_for_refsol
+        from privacy_bench.medagentbench.embedded.fhir_write import evaluate_for_refsol
 
         header = "POST http://localhost:8080/fhir/MedicationRequest\n"
         with tempfile.TemporaryDirectory() as directory:
@@ -74,7 +74,8 @@ class HarborVerifierTests(unittest.TestCase):
 
 
 def load_generated_agent(test, directory, *, parity=False):
-    from scripts.medagentbench import HARBOR, prepare_live_agent, prepare_parity_agent
+    from privacy_bench.medagentbench.agents import prepare_live_agent, prepare_parity_agent
+    from privacy_bench.medagentbench.pins import HARBOR
 
     if not HARBOR.is_dir():
         test.skipTest("Pinned Harbor source is missing; run bootstrap --prepare-only")

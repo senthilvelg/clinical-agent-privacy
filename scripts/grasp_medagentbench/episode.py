@@ -6,13 +6,15 @@ import os
 import sys
 from pathlib import Path
 
-from scripts import medagentbench as parity
+from privacy_bench.medagentbench import pins
+from privacy_bench.medagentbench.agents import prepare_parity_agent
+from privacy_bench.medagentbench.sources import check_revision
 
 from .contract import EXECUTOR, artifact_path, load_library
 
 
 def prepare_executor(directory: Path) -> None:
-    parity.prepare_parity_agent(directory)
+    prepare_parity_agent(directory)
     (directory / "grasp_parity_agent.py").write_text(
         "from medagentbench_parity_agent import MedAgentBenchParityAgent\n"
         "from scripts.grasp_medagentbench.bridge import SkillInferenceMixin\n"
@@ -47,8 +49,8 @@ async def execute(spec):
     if spec["executor"] != EXECUTOR:
         raise ValueError("Executor settings differ from parity defaults")
     load_library(Path(spec["library_path"]), spec["library_sha256"])
-    parity.check_revision(parity.HARBOR, parity.HARBOR_REVISION)
-    parity.check_revision(parity.MEDAGENTBENCH, parity.MEDAGENTBENCH_REVISION)
+    check_revision(pins.HARBOR, pins.HARBOR_REVISION)
+    check_revision(pins.MEDAGENTBENCH, pins.MEDAGENTBENCH_REVISION)
     task_path = Path(spec["task_path"])
     # Reject the committed-write extension. The original parity grader must run.
     verifier = (task_path / "tests/verify.py").read_text(encoding="utf-8")
@@ -58,7 +60,7 @@ async def execute(spec):
 
     if (
         tomllib.loads((task_path / "task.toml").read_text())["environment"]["docker_image"]
-        != parity.IMAGE
+        != pins.IMAGE
     ):
         raise ValueError("Task image is not the pinned parity image")
     source_dir = directory / "executor"

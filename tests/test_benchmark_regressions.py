@@ -12,8 +12,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from privacy_bench.cli import load_cases
+from privacy_bench.medagentbench import agents, experiment
+from privacy_bench.medagentbench.pins import EMBEDDED, HARBOR
 from privacy_bench.trajectory_scoring import classify_get, score_jobs, score_trial, summarize
-from scripts import medagentbench
 
 
 class BenchmarkRegressionTests(unittest.TestCase):
@@ -89,7 +90,7 @@ class BenchmarkRegressionTests(unittest.TestCase):
                 {"slot": "trial-0002", "task": "task1_1", "status": "launched"},
             ],
         }
-        medagentbench.save_experiment_plan(session, plan)
+        experiment.save_experiment_plan(session, plan)
         self.trial(session / "trial-0002/job/trial")
         rows = score_jobs([self.root])
         self.assertEqual(len(rows), 3)
@@ -105,11 +106,11 @@ class BenchmarkRegressionTests(unittest.TestCase):
         (self.root / "prompts").mkdir()
         (self.root / "prompts/medagentbench_privacy.md").write_text("privacy")
         with (
-            patch.object(medagentbench, "ROOT", self.root),
-            patch.object(medagentbench, "prepare"),
-            patch.object(medagentbench, "run", side_effect=OSError("secret-key")),
+            patch.object(experiment, "ROOT", self.root),
+            patch.object(experiment, "prepare"),
+            patch.object(experiment, "run", side_effect=OSError("secret-key")),
         ):
-            medagentbench.experiment("fake/model", "task1", 1, 2)
+            experiment.experiment("fake/model", "task1", 1, 2)
         roots = list((self.root / "jobs").iterdir())
         rows = score_jobs(roots)
         self.assertEqual(len(rows), 4)
@@ -118,7 +119,7 @@ class BenchmarkRegressionTests(unittest.TestCase):
             self.assertNotIn("secret-key", path.read_text())
 
     def test_helper_protocol_is_directly_testable_without_harbor(self):
-        path = Path("scripts/agent_helpers/trajectory_helpers.py")
+        path = EMBEDDED / "trajectory_helpers.py"
         spec = importlib.util.spec_from_file_location("helpers", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -126,17 +127,17 @@ class BenchmarkRegressionTests(unittest.TestCase):
         self.assertFalse(module._is_single_action("GET http://localhost\nFINISH([])"))
 
     def test_generated_sources_compile_and_patch_drift_fails_closed(self):
-        if not medagentbench.HARBOR.is_dir():
+        if not HARBOR.is_dir():
             self.skipTest("Pinned Harbor source is unavailable")
-        medagentbench.prepare_parity_agent(self.root)
-        medagentbench.prepare_live_agent(self.root)
+        agents.prepare_parity_agent(self.root)
+        agents.prepare_live_agent(self.root)
         for name in ("medagentbench_parity_agent.py", "fhir_baseline_agent.py"):
             source = (self.root / name).read_text()
             compile(source, name, "exec")
             self.assertIn("_require_model_text(payload, self.logs_dir, attempt + 1)", source)
         with patch.object(Path, "read_text", return_value="unexpected upstream source"):
             with self.assertRaisesRegex(ValueError, "no longer matches"):
-                medagentbench.parity_agent_source()
+                agents.parity_agent_source()
 
     def test_failed_privacy_result_uses_trusted_plan_condition(self):
         session = self.root / "session"
@@ -145,7 +146,7 @@ class BenchmarkRegressionTests(unittest.TestCase):
             "condition": "privacy",
             "trials": [{"slot": "trial-0000", "task": "task1_1", "status": "launch_error"}],
         }
-        medagentbench.save_experiment_plan(session, plan)
+        experiment.save_experiment_plan(session, plan)
         trial = session / "trial-0000/job/trial"
         trial.mkdir(parents=True)
         (trial / "result.json").write_text(

@@ -4,5 +4,10 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "harbor==0.25.0",
+    "privacy-healthcare-agents",
     "grasp-skills @ git+https://github.com/jomoll/GRASP.git@9d7d125a3e9b46ed591692475eb07aff4ae67d34",
 ]
+
+[tool.uv.sources]
+# The runner is standard-library code in the core package; nothing flows the other way.
+privacy-healthcare-agents = { path = "../..", editable = true }

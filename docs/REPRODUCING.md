@@ -59,7 +59,7 @@ privately as described below.
 
 Platform launchers live under `scripts/setup/`. Put a future Linux launcher in
 `scripts/setup/linux/`. Each launcher should call the shared benchmark runner
-in `scripts/medagentbench.py`.
+through `scripts/medagentbench.py`, a launcher for `privacy_bench.medagentbench`.
 
 ### Host setup
 
@@ -235,6 +235,7 @@ Failed launches are reported and stay in the denominator. Score afterwards
 uv run --locked python scripts/score_trajectories.py jobs/experiment-baseline jobs/experiment-privacy
 ```
 
+The same scorer is installed as `uv run --locked privacy-bench-score`.
 The scorer writes `outputs/experiment/scores.csv` and prints per-condition
 means: GET queries classified as scoped (patient and code filters, matching
 the reference solutions' own minimum), patient-broad, unfiltered, or identity
@@ -257,7 +258,8 @@ library and reads the saved job without launching trials.
 python3 scripts/report_medagentbench.py jobs/medagentbench-paper/<job-name>
 ```
 
-Replace `<job-name>` with the run's actual directory name. In Windows PowerShell,
+With the core environment synced, `uv run --locked privacy-bench-report` is the
+same command. Replace `<job-name>` with the run's actual directory name. In Windows PowerShell,
 use `python` in place of `python3`.
 The Size and Form columns default to `N/A` and `API`. For an open-weight model,
 set them explicitly, for example with `--size 70B --form open`.

@@ -7,6 +7,36 @@ Pick one backlog item and state its acceptance criteria before implementing it.
 Preserve the original proposal PDFs, comments, archives, and LaTeX sources.
 Do not treat the existing template TeX as the project specification.
 
+## Where code goes
+
+| Path | What belongs there | Environment |
+| --- | --- | --- |
+| `src/privacy_bench/` | Standard-library logic: simulator, policy gateway, metrics, trajectory scorer, reports, their CLIs | core, also installed in Harbor |
+| `src/privacy_bench/medagentbench/` | MedAgentBench runner, one module per job: `pins`, `sources`, `agents`, `tasks`, `runner`, `experiment`, `cli`. Standard library only; Harbor is called as a command | both |
+| `src/privacy_bench/medagentbench/embedded/` | Files copied or appended into generated tasks and agents. Any edit changes generated hashes and is a behaviour change | both |
+| `scripts/grasp_medagentbench/` | GRASP integration. Its module path is embedded in generated executors; do not rename | Harbor |
+| `scripts/*.py` launchers, `scripts/setup/`, `scripts/*.sh` | Thin entry points and platform setup. No logic | either |
+| `scripts/build_figures.py`, `scripts/export_figure_pdfs.js`, `docs/figures/` | Figure generator, PDF export, and their committed output. Edit the generator and regenerate; never edit the SVG by hand | core |
+| `tests/` | Tests that run in the core environment; Harbor-dependent cases skip when sources are absent | core |
+| `tools/harbor/` | Harbor environment definition and tests that need Harbor or GRASP installed | Harbor |
+| `data/fixtures/`, `configs/`, `prompts/` | Synthetic cases, experiment and split configuration, versioned prompt additions | n/a |
+| `benchmarks/harbor/` | Generated Harbor task-format example; edit the generator, not the output | n/a |
+| `docs/`, `docs/decisions/` | Protocols and guides; one-page numbered decision records | n/a |
+
+Rules for placing new work:
+
+- Put logic in a package module with tests. A file in `scripts/` that only starts
+  packaged code must stay a launcher.
+- `src/privacy_bench/` never imports Harbor or GRASP. The Harbor environment installs
+  the package; the core environment never installs Harbor dependencies.
+- Do not add a top-level directory, an environment, or a dependency without a
+  record in `docs/decisions/`.
+- Refactors keep documented commands working and state how unchanged behaviour
+  was checked (tests, generated-file hashes, scorer output).
+
+See [decision 0001](docs/decisions/0001-repository-layout.md) for the reasons and
+the open items.
+
 ## Environment and checks
 
 For the Docker baseline, follow the [host setup and bootstrap guide](benchmarks/harbor/MEDAGENTBENCH.md).
@@ -24,6 +54,13 @@ uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked python -m unittest discover -s tests -v
 uv run --locked privacy-bench
+```
+
+Harbor-side tests run in the Harbor environment:
+
+```sh
+uv run --project tools/harbor --locked python -B -m unittest discover -s tools/harbor/tests -v
+PYTHONPATH=src uv run --project tools/harbor --locked python -B -m unittest discover -s tests -v
 ```
 
 For approved dependency changes update pyproject.toml and regenerate uv.lock;
