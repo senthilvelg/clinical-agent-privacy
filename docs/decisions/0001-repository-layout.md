@@ -31,6 +31,9 @@ Two constraints shape any layout:
 - **Code that imports Harbor or GRASP stays outside the core package** until the
   open item below is settled. Today that is `scripts/medagentbench.py`,
   `scripts/fhir_write.py`, `scripts/agent_helpers/` and `scripts/grasp_medagentbench/`.
+- **Generated files are checked against their generator.** The figure generator
+  stays in `scripts/` as documentation tooling; a test fails when committed SVG
+  figures no longer match it.
 - **Decisions are recorded here**, one page each.
 
 ## Consequences

@@ -15,6 +15,7 @@ Do not treat the existing template TeX as the project specification.
 | `scripts/medagentbench.py`, `scripts/fhir_write.py`, `scripts/agent_helpers/` | Harbor-side MedAgentBench preparation, generated-agent helpers, FHIR write check | Harbor |
 | `scripts/grasp_medagentbench/` | GRASP integration. Its module path is embedded in generated executors; do not rename | Harbor |
 | `scripts/*.py` launchers, `scripts/setup/`, `scripts/*.sh` | Thin entry points and platform setup. No logic | either |
+| `scripts/build_figures.py`, `scripts/export_figure_pdfs.js`, `docs/figures/` | Figure generator, PDF export, and their committed output. Edit the generator and regenerate; never edit the SVG by hand | core |
 | `tests/` | Tests that run in the core environment; Harbor-dependent cases skip when sources are absent | core |
 | `tools/harbor/` | Harbor environment definition and tests that need Harbor or GRASP installed | Harbor |
 | `data/fixtures/`, `configs/`, `prompts/` | Synthetic cases, experiment and split configuration, versioned prompt additions | n/a |

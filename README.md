@@ -52,6 +52,7 @@ end-to-end demo. Real split selection and an authorized live pilot remain pendin
 - `tools/harbor/`: separately locked Harbor runner environment.
 - `docs/`: reproduction, research, experiment protocol, and contributor handoffs.
 - `docs/decisions/`: numbered records of layout and design decisions.
+- `docs/figures/`: generated architecture diagrams; a test checks they match the generator.
 - `.github/workflows/ci.yml`: offline checks configured for three operating systems.
 
 Original proposal PDFs, comments, archives, and LaTeX templates remain in place.
