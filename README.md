@@ -63,3 +63,32 @@ not a production medical system. The scripted minimal/greedy/refuse agents test
 mechanics using evaluator annotations; their scores are not evidence about LLMs.
 The in-process gateway and Harbor sample are not secure against a malicious agent.
 No clinical safety, legal compliance, or privacy guarantee is claimed.
+
+## Figures
+
+`docs/figures/` holds the architecture diagrams as SVG and 2x PNG, in light and
+dark variants, drawn in the Stanford Identity Guide palette, colored by role
+(agent, data, evaluator, correction) with Cardinal Red reserved for the brand
+mark. Regenerate them with `uv run --locked python scripts/build_figures.py`
+after changing the pipeline so the figures keep matching the code.
+
+`docs/figures/paper/` holds versions laid out for the ICLR 2025 single-column
+format: 5.5 inch text width, figure text at roughly 7-9 pt, vector PDF with
+embedded TrueType subsets (no Type 3 fonts). Include them with the caption
+below the figure, as the style file requires:
+
+```latex
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/agent-loop.pdf}
+  \caption{The adapted MedAgentBench agent. Each model turn yields one action;
+  a malformed reply makes the harness request a resend without running a tool,
+  FHIR writes are acknowledged only after the local server creates the resource,
+  and every trial leaves an ATIF trajectory.}
+  \label{fig:agent-loop}
+\end{figure}
+```
+
+Regenerate the PDFs with `node scripts/export_figure_pdfs.js` after installing
+Playwright and its Chromium (`npm install playwright && npx playwright install
+chromium`); the SVGs are the source of truth and the PDFs are committed.

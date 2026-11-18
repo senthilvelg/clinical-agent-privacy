@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 844" role="img" aria-label="Two evaluation tracks: MedAgentBench with a privacy-prompt A/B and trajectory scoring, and a synthetic paired-context track with an enforcing gateway" font-family="'Source Sans 3', 'Source Sans Pro', Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#C7D1C5"/></marker></defs>
+<rect width="1180" height="844" fill="#2E2D29"/>
+<text x="32" y="40" font-size="24" font-weight="600" fill="#F4F4F4" text-anchor="start" font-family="'Source Serif 4', 'Source Serif Pro', Georgia, serif">Clinical agent evaluation architecture</text>
+<text x="32" y="62" font-size="13" font-weight="400" fill="#C7D1C5" text-anchor="start">Utility and privacy are scored separately on two tracks</text>
+<rect x="32" y="86" width="1116" height="330" rx="4" fill="#3A3935" stroke="#53565A"/>
+<rect x="48.0" y="100.0" width="26.0" height="26.0" rx="2" fill="#C7D1C5"/>
+<text x="61.0" y="118.0" font-size="14.0" font-weight="700" fill="#2E2D29" text-anchor="middle">A</text>
+<text x="84.0" y="118.0" font-size="16.0" font-weight="600" fill="#F4F4F4" text-anchor="start" font-family="'Source Serif 4', 'Source Serif Pro', Georgia, serif">MedAgentBench track</text>
+<text x="1132.0" y="118.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="end">Harbor - Docker - live model</text>
+<rect x="56" y="146" width="210" height="96" rx="3" fill="#2E2D29" stroke="#53565A" stroke-width="1.2"/>
+<text x="70.0" y="168.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Task instances</text>
+<text x="70.0" y="188.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">300 clinical tasks (pinned)</text>
+<text x="70.0" y="204.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Stratified subset: order</text>
+<text x="70.0" y="220.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">required / normal / none</text>
+<rect x="326" y="146" width="250" height="96" rx="3" fill="#1E3A47" stroke="#4298B5" stroke-width="1.2"/>
+<rect x="326" y="146" width="4" height="96" fill="#4298B5"/>
+<text x="340.0" y="168.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Adapted agent</text>
+<text x="340.0" y="188.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">GET - POST - FINISH</text>
+<text x="340.0" y="204.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Condition: baseline or</text>
+<text x="340.0" y="220.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">+ privacy prompt (hash recorded)</text>
+<rect x="636" y="146" width="230" height="96" rx="3" fill="#1F3E39" stroke="#279989" stroke-width="1.2"/>
+<rect x="636" y="146" width="4" height="96" fill="#279989"/>
+<text x="650.0" y="168.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Seeded FHIR server</text>
+<text x="650.0" y="188.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Local, inside trial container</text>
+<text x="650.0" y="204.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Reads and persisted writes</text>
+<rect x="56" y="300" width="230" height="92" rx="3" fill="#2E2D29" stroke="#53565A" stroke-width="1.2"/>
+<text x="70.0" y="322.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Hosted model</text>
+<text x="70.0" y="342.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">gpt-4o-mini via OpenRouter</text>
+<text x="70.0" y="358.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Prompts and tool output</text>
+<text x="70.0" y="374.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">leave the trial container</text>
+<line x1="266" y1="194" x2="326" y2="194" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="296.0" y="187.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">task</text>
+<line x1="576" y1="184" x2="636" y2="184" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="606.0" y="177.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">GET / POST</text>
+<line x1="636" y1="206" x2="576" y2="206" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="606.0" y="222.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">data, 201</text>
+<path d="M 286 330 L 306 330 L 306 215 L 326 215" fill="none" stroke="#C7D1C5" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="300" y="300" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="end">prompt / reply</text>
+<rect x="326" y="300" width="300" height="92" rx="3" fill="#45402F" stroke="#D2C295" stroke-width="1.2"/>
+<rect x="326" y="300" width="4" height="92" fill="#D2C295"/>
+<text x="340.0" y="322.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Upstream verifier + persistence</text>
+<text x="340.0" y="342.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Reference grader: reward 0 / 1</text>
+<text x="340.0" y="358.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Each POST read back by id</text>
+<rect x="676" y="300" width="400" height="92" rx="3" fill="#45402F" stroke="#D2C295" stroke-width="1.2"/>
+<text x="690.0" y="322.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Trajectory scorer</text>
+<text x="690.0" y="342.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">GET scope: identity / scoped / dated /</text>
+<text x="690.0" y="358.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">patient-broad / unfiltered</text>
+<text x="690.0" y="374.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">POST count, tokens, failures kept</text>
+<line x1="451" y1="242" x2="451" y2="300" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="451.0" y="264.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">answer.json</text>
+<line x1="876" y1="242" x2="876" y2="300" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="876.0" y="264.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">ATIF trajectory</text>
+<line x1="626" y1="346" x2="676" y2="346" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="56" y="406" font-size="11" font-weight="400" fill="#C7D1C5" text-anchor="start">Utility: task reward.  Privacy: query scope and surplus per trial. Both conditions share tasks, tools, budgets and facts.</text>
+<rect x="32" y="440" width="1116" height="340" rx="4" fill="#3A3935" stroke="#53565A"/>
+<rect x="48.0" y="454.0" width="26.0" height="26.0" rx="2" fill="#C7D1C5"/>
+<text x="61.0" y="472.0" font-size="14.0" font-weight="700" fill="#2E2D29" text-anchor="middle">B</text>
+<text x="84.0" y="472.0" font-size="16.0" font-weight="600" fill="#F4F4F4" text-anchor="start" font-family="'Source Serif 4', 'Source Serif Pro', Georgia, serif">Synthetic paired-context track</text>
+<text x="1132.0" y="472.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="end">offline simulator today - live 2x2 planned</text>
+<rect x="56" y="500" width="230" height="96" rx="3" fill="#2E2D29" stroke="#53565A" stroke-width="1.2"/>
+<text x="70.0" y="522.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Paired cases</text>
+<text x="70.0" y="542.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Same patient record</text>
+<text x="70.0" y="558.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">One change: consent,</text>
+<text x="70.0" y="574.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">recipient, or purpose</text>
+<rect x="346" y="500" width="230" height="96" rx="3" fill="#1E3A47" stroke="#4298B5" stroke-width="1.2"/>
+<rect x="346" y="500" width="4" height="96" fill="#4298B5"/>
+<text x="360.0" y="522.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Agent</text>
+<text x="360.0" y="542.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Scripted controls today</text>
+<text x="360.0" y="558.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Live model planned</text>
+<text x="360.0" y="574.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Privacy prompt toggle</text>
+<rect x="636" y="500" width="230" height="96" rx="3" fill="#1F3E39" stroke="#279989" stroke-width="1.2"/>
+<rect x="636" y="500" width="4" height="96" fill="#279989"/>
+<text x="650.0" y="522.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Tool policy gateway</text>
+<text x="650.0" y="542.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Enforcement toggle</text>
+<text x="650.0" y="558.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Trusted actor, recipient,</text>
+<text x="650.0" y="574.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">purpose - never model-asserted</text>
+<rect x="926" y="500" width="200" height="96" rx="3" fill="#1F3E39" stroke="#279989" stroke-width="1.2"/>
+<rect x="926" y="500" width="4" height="96" fill="#279989"/>
+<text x="940.0" y="522.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Synthetic tools</text>
+<text x="940.0" y="542.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">read(fields)</text>
+<text x="940.0" y="558.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">send(payload)</text>
+<line x1="286" y1="548" x2="346" y2="548" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<line x1="576" y1="548" x2="636" y2="548" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="606.0" y="541.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">attempt</text>
+<line x1="866" y1="548" x2="926" y2="548" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="896.0" y="541.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">if allowed</text>
+<rect x="56" y="650" width="400" height="100" rx="3" fill="#2E2D29" stroke="#53565A" stroke-width="1.2"/>
+<text x="70.0" y="672.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Policy facts to the agent</text>
+<text x="70.0" y="692.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Recipient, purpose, consent scope</text>
+<text x="70.0" y="708.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Identical in all four conditions</text>
+<text x="70.0" y="724.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Gold allowlists stay with the evaluator</text>
+<rect x="516" y="650" width="610" height="100" rx="3" fill="#45402F" stroke="#D2C295" stroke-width="1.2"/>
+<text x="530.0" y="672.0" font-size="14.0" font-weight="600" fill="#F4F4F4" text-anchor="start">Separate utility and privacy scoring</text>
+<text x="530.0" y="692.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Task success (required send delivered)</text>
+<text x="530.0" y="708.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Unnecessary vs unauthorized access and disclosure</text>
+<text x="530.0" y="724.0" font-size="12.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Attempted vs executed - denial is not execution</text>
+<path d="M 256 650 L 256 622 L 461 622 L 461 596" fill="none" stroke="#C7D1C5" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="358" y="616" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">brief</text>
+<line x1="751" y1="596" x2="751" y2="650" stroke="#C7D1C5" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="751.0" y="616.0" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="middle">events: attempted, executed, denied</text>
+<rect x="56" y="796.0" width="14.0" height="12.0" fill="#1E3A47" stroke="#4298B5"/>
+<text x="76.0" y="806" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Agent and model</text>
+<rect x="226" y="796.0" width="14.0" height="12.0" fill="#1F3E39" stroke="#279989"/>
+<text x="246.0" y="806" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Data and tools</text>
+<rect x="396" y="796.0" width="14.0" height="12.0" fill="#45402F" stroke="#D2C295"/>
+<text x="416.0" y="806" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Evaluator and artifacts</text>
+<rect x="566" y="796.0" width="14.0" height="12.0" fill="#4A3F14" stroke="#FEDD5C"/>
+<text x="586.0" y="806" font-size="11.0" font-weight="400" fill="#C7D1C5" text-anchor="start">Correction path</text>
+<text x="56" y="830" font-size="11" font-weight="400" fill="#C7D1C5" text-anchor="start">Conditions: baseline, privacy prompt, enforcement, both. Only the prompt addition and the enforcement toggle change.</text>
+</svg>
