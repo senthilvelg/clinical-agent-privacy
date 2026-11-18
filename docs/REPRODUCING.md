@@ -59,7 +59,7 @@ privately as described below.
 
 Platform launchers live under `scripts/setup/`. Put a future Linux launcher in
 `scripts/setup/linux/`. Each launcher should call the shared benchmark runner
-in `scripts/medagentbench.py`.
+through `scripts/medagentbench.py`, a launcher for `privacy_bench.medagentbench`.
 
 ### Host setup
 

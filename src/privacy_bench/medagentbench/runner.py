@@ -1,0 +1,75 @@
+"""Run one prepared task through Harbor, as the oracle or with a live model."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tomllib
+from importlib.metadata import version
+from pathlib import Path
+
+from .agents import prepare_live_agent
+from .pins import AGENT, HARBOR, HARBOR_REVISION, HARBOR_VERSION, IMAGE, ROOT, TASKS
+from .sources import check_revision
+from .tasks import normalize_shell_scripts, prepare_write_verifier
+
+# Budgets are fixed here so every condition and model gets the same ones.
+AGENT_BUDGET = ("max_rounds=8", "max_tokens=2048")
+
+
+def run(
+    task_id: str,
+    model: str | None,
+    jobs_dir: Path | None = None,
+    privacy_prompt: Path | None = None,
+) -> None:
+    """Launch one trial. No model means the oracle solution, with no paid calls."""
+    target = TASKS / task_id
+    config = target / "task.toml"
+    if not config.is_file():
+        raise SystemExit(f"Prepare {task_id} before running it.")
+    if tomllib.loads(config.read_text(encoding="utf-8"))["environment"]["docker_image"] != IMAGE:
+        raise SystemExit("Unexpected task image. Regenerate the task using the pinned adapter.")
+    if version("harbor") != HARBOR_VERSION:
+        raise SystemExit("Run using uv run --project tools/harbor --locked.")
+    harbor = Path(sys.executable).with_name("harbor.exe" if os.name == "nt" else "harbor")
+    command = [
+        str(harbor),
+        "run",
+        "--path",
+        str(target),
+        "--env",
+        "docker",
+        "--jobs-dir",
+        str(jobs_dir or ROOT / "jobs"),
+        "--n-concurrent",
+        "1",
+    ]
+    env = os.environ.copy()
+    # The conditions must differ only by this addition; unset means baseline.
+    env.pop("PRIVACY_PROMPT_PATH", None)
+    if privacy_prompt is not None:
+        if model is None:
+            raise SystemExit("The privacy prompt applies only to live-model runs.")
+        env["PRIVACY_PROMPT_PATH"] = str(privacy_prompt.resolve())
+    if model is None:
+        command += ["--agent", "oracle"]
+    else:
+        check_revision(HARBOR, HARBOR_REVISION)
+        key = env.pop("OPENROUTER_API_KEY", "").strip()
+        if not key:
+            raise SystemExit("Set OPENROUTER_API_KEY in your shell before running a model.")
+        env["OPENAI_API_KEY"] = key
+        env["OPENAI_BASE_URL"] = "https://openrouter.ai/api/v1"
+        env["PYTHONPATH"] = str(target)
+        # The upstream agent strips one provider prefix before sending the model ID.
+        command += ["--agent", AGENT, "--model", f"openrouter/{model}"]
+        for budget in AGENT_BUDGET:
+            command += ["--agent-kwarg", budget]
+    if shutil.which("docker") is None:
+        raise SystemExit("Docker is required. Start Docker with Linux containers enabled.")
+    normalize_shell_scripts(target)
+    prepare_write_verifier(target)
+    if model is not None:
+        prepare_live_agent(target)
+    subprocess.run(command, cwd=ROOT, env=env, check=True)

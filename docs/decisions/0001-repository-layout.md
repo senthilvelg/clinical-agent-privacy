@@ -1,6 +1,6 @@
 # 0001: Repository layout and the two Python environments
 
-Date: 2026-11-17. Status: accepted in part. Tracking: Linear CLI-72 and CLI-73.
+Date: 2026-11-17, revised 2026-11-18. Status: accepted; open items listed. Tracking: Linear CLI-72 and CLI-73.
 
 ## Context
 
@@ -28,9 +28,19 @@ Two constraints shape any layout:
 - **Files under `scripts/` that only start packaged code are launchers.** They
   exist so documented commands keep working, add `src/` to the import path, and
   contain no logic. New logic does not go in a launcher.
-- **Code that imports Harbor or GRASP stays outside the core package** until the
-  open item below is settled. Today that is `scripts/medagentbench.py`,
-  `scripts/fhir_write.py`, `scripts/agent_helpers/` and `scripts/grasp_medagentbench/`.
+- **The MedAgentBench runner is a package, `privacy_bench.medagentbench`,** split
+  by job: `pins`, `sources`, `agents`, `tasks`, `runner`, `experiment`, `cli`. It is
+  standard-library code that calls Harbor as a command, so it belongs in the core
+  package. `scripts/medagentbench.py` is its launcher.
+- **The Harbor environment installs the core package** as an editable path
+  dependency (`tools/harbor/pyproject.toml`). The dependency runs one way only:
+  the core environment never installs Harbor or GRASP.
+- **Files that end up inside generated tasks and agents live in `embedded/`.**
+  Their bytes are part of the generated output, so editing them is a behaviour
+  change.
+- **Upstream patches are named.** Each edit to the pinned upstream agent is an
+  anchor constant and a replacement constant with a one-line reason, applied
+  all-or-nothing.
 - **Generated files are checked against their generator.** The figure generator
   stays in `scripts/` as documentation tooling; a test fails when committed SVG
   figures no longer match it.
@@ -39,18 +49,17 @@ Two constraints shape any layout:
 ## Consequences
 
 - Documented commands are unchanged. Scorer and report output are unchanged.
-- Launchers still edit the import path. That is deliberate and confined to them.
-- The largest script, `scripts/medagentbench.py`, is not yet split.
+  Generated tasks and agents are byte-identical.
+- `tools/harbor/uv.lock` gained one entry for the local package. GRASP run
+  manifests record that lockfile's hash and the integration sources' hashes, so
+  new manifests carry new values for both.
+- The report and scorer launchers still edit the import path so a bare
+  interpreter works. The runner launcher does not; it needs the Harbor environment.
 
 ## Open items (owner decision needed)
 
-1. **A home for Harbor-side code.** Splitting `scripts/medagentbench.py` by
-   responsibility (setup, task preparation, agent preparation, running, experiment
-   planning) needs an importable package in the Harbor environment. The clean
-   route makes `tools/harbor` install a local package, which changes
-   `tools/harbor/pyproject.toml` and regenerates its lockfile. That is a dependency
-   change and needs approval.
-2. **Renaming `scripts.grasp_medagentbench`.** It changes generated executor
-   sources and recorded digests, so it is a provenance migration, not a refactor.
-3. **Type checking and coverage in CI.** Both add development dependencies and a
+1. **Renaming `scripts.grasp_medagentbench`.** Its module path is written into
+   generated executors, so moving it changes generated sources. That is a
+   provenance migration, not a refactor.
+2. **Type checking and coverage in CI.** Both add development dependencies and a
    lockfile regeneration with the pinned uv version.

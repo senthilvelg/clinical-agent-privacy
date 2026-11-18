@@ -45,6 +45,18 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("No trials found", result.stderr)
 
+    def test_runner_launcher_reaches_the_packaged_cli(self):
+        # Runs in an environment that installs the package, as documented.
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "medagentbench.py"), "run", "--model", "bad"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("usage: medagentbench.py", result.stderr)
+        self.assertIn("Use an OpenRouter provider/model ID", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

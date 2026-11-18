@@ -262,7 +262,7 @@ class GraspAcceptanceTests(unittest.TestCase):
         task = self.directory / "task"
         (task / "tests").mkdir(parents=True)
         (task / "tests/verify.py").write_text("# untouched parity verifier")
-        from scripts.medagentbench import IMAGE
+        from privacy_bench.medagentbench.pins import IMAGE
 
         (task / "task.toml").write_text('[environment]\ndocker_image = "' + IMAGE + '"\n')
         document = library_document([{"name": "candidate", "content": "exact candidate"}])

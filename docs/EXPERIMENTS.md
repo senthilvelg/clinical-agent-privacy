@@ -137,7 +137,7 @@ The direct-read URL forms follow [HL7 FHIR R4 REST API read/vread](https://hl7.o
 (retrieved 2026-11-11). The choice to report direct reads separately is a local
 measurement convention, not a published finding about their privacy.
 
-Generated-agent runtime helpers now live in `scripts/agent_helpers/` as ordinary
+Generated-agent runtime helpers now live in `src/privacy_bench/medagentbench/embedded/` as ordinary
 Python source and are embedded into the standalone generated agents. Pinned
 upstream patch anchors still fail closed. No dependencies, fixture annotations,
 or runtime policy changed. Existing generated tasks can be regenerated through

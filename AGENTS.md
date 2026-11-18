@@ -11,8 +11,9 @@ Do not treat the existing template TeX as the project specification.
 
 | Path | What belongs there | Environment |
 | --- | --- | --- |
-| `src/privacy_bench/` | Standard-library logic: simulator, policy gateway, metrics, trajectory scorer, reports, their CLIs | core |
-| `scripts/medagentbench.py`, `scripts/fhir_write.py`, `scripts/agent_helpers/` | Harbor-side MedAgentBench preparation, generated-agent helpers, FHIR write check | Harbor |
+| `src/privacy_bench/` | Standard-library logic: simulator, policy gateway, metrics, trajectory scorer, reports, their CLIs | core, also installed in Harbor |
+| `src/privacy_bench/medagentbench/` | MedAgentBench runner, one module per job: `pins`, `sources`, `agents`, `tasks`, `runner`, `experiment`, `cli`. Standard library only; Harbor is called as a command | both |
+| `src/privacy_bench/medagentbench/embedded/` | Files copied or appended into generated tasks and agents. Any edit changes generated hashes and is a behaviour change | both |
 | `scripts/grasp_medagentbench/` | GRASP integration. Its module path is embedded in generated executors; do not rename | Harbor |
 | `scripts/*.py` launchers, `scripts/setup/`, `scripts/*.sh` | Thin entry points and platform setup. No logic | either |
 | `scripts/build_figures.py`, `scripts/export_figure_pdfs.js`, `docs/figures/` | Figure generator, PDF export, and their committed output. Edit the generator and regenerate; never edit the SVG by hand | core |
@@ -26,7 +27,8 @@ Rules for placing new work:
 
 - Put logic in a package module with tests. A file in `scripts/` that only starts
   packaged code must stay a launcher.
-- Code that imports Harbor or GRASP must not be imported by `src/privacy_bench/`.
+- `src/privacy_bench/` never imports Harbor or GRASP. The Harbor environment installs
+  the package; the core environment never installs Harbor dependencies.
 - Do not add a top-level directory, an environment, or a dependency without a
   record in `docs/decisions/`.
 - Refactors keep documented commands working and state how unchanged behaviour

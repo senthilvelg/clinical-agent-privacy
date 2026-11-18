@@ -819,13 +819,25 @@ source = { virtual = "." }
 dependencies = [
     { name = "grasp-skills" },
     { name = "harbor" },
+    { name = "privacy-healthcare-agents" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "grasp-skills", git = "https://github.com/jomoll/GRASP.git?rev=9d7d125a3e9b46ed591692475eb07aff4ae67d34" },
     { name = "harbor", specifier = "==0.25.0" },
+    { name = "privacy-healthcare-agents", editable = "../../" },
 ]
+
+[[package]]
+name = "privacy-healthcare-agents"
+version = "0.1.0"
+source = { editable = "../../" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "ruff", specifier = "==0.14.3" }]
 
 [[package]]
 name = "propcache"

@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 
 from grasp.skills.agent import SkillAwareAgent
 
+from privacy_bench.medagentbench import pins
+
 from .contract import (
     EXECUTOR,
     GRASP_REVISION,
@@ -58,12 +60,10 @@ def validate_config(config, frozen=False):
 
 
 def provenance(config, manifest):
-    from scripts import medagentbench
-
     installed = json.loads(distribution("grasp-skills").read_text("direct_url.json") or "{}")
     if (
         installed.get("vcs_info", {}).get("commit_id") != GRASP_REVISION
-        or version("harbor") != "0.25.0"
+        or version("harbor") != pins.HARBOR_VERSION
     ):
         raise ValueError("Run in the separately locked Harbor environment with pinned GRASP")
     return {
@@ -72,8 +72,8 @@ def provenance(config, manifest):
         "split_sha256": digest(manifest),
         "split_manifest": manifest,
         "grasp_revision": GRASP_REVISION,
-        "harbor_revision": medagentbench.HARBOR_REVISION,
-        "medagentbench_revision": medagentbench.MEDAGENTBENCH_REVISION,
+        "harbor_revision": pins.HARBOR_REVISION,
+        "medagentbench_revision": pins.MEDAGENTBENCH_REVISION,
         "executor": EXECUTOR,
         "core_lock_sha256": file_hash(ROOT / "uv.lock"),
         "harbor_lock_sha256": file_hash(ROOT / "tools/harbor/uv.lock"),

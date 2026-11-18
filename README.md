@@ -42,8 +42,9 @@ end-to-end demo. Real split selection and an authorized live pilot remain pendin
 
 - `src/privacy_bench/`: cooperative tool gateway, access/disclosure metrics, smoke CLI,
   trajectory scorer, and the MedAgentBench report.
-- `scripts/`: Harbor-side MedAgentBench and GRASP runners, platform setup, and thin
-  launchers for packaged commands.
+- `src/privacy_bench/medagentbench/`: the MedAgentBench runner, one module per job.
+- `scripts/`: GRASP integration, figure tooling, platform setup, and thin launchers
+  for packaged commands.
 - `tests/`: policy, utility, paired-context, and Harbor verifier regression checks.
 - `data/fixtures/`: hand-authored synthetic development cases and annotation notes.
 - `configs/experiments.toml`: planned baseline/instructions/rules/combined matrix.

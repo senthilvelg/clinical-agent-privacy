@@ -11,7 +11,8 @@ from uuid import uuid4
 
 from grasp import Rollout, Task
 
-from scripts import medagentbench as parity
+from privacy_bench.medagentbench import pins
+from privacy_bench.medagentbench.agents import parity_agent_source
 
 from .contract import (
     EXECUTOR,
@@ -174,13 +175,13 @@ class MedAgentBenchTask(Task):
             "split_sha256": digest(self.manifest),
             "task_hashes": task_hashes,
             "grasp_revision": GRASP_REVISION,
-            "harbor_revision": parity.HARBOR_REVISION,
-            "medagentbench_revision": parity.MEDAGENTBENCH_REVISION,
+            "harbor_revision": pins.HARBOR_REVISION,
+            "medagentbench_revision": pins.MEDAGENTBENCH_REVISION,
             "harbor_lock_sha256": file_hash(ROOT / "tools/harbor/uv.lock"),
             "core_lock_sha256": file_hash(ROOT / "uv.lock"),
-            "parity_source_sha256": digest(parity.parity_agent_source()),
+            "parity_source_sha256": digest(parity_agent_source()),
         }
-        tree = ast.parse(parity.parity_agent_source())
+        tree = ast.parse(parity_agent_source())
         prompt = next(
             ast.literal_eval(node.value)
             for node in tree.body
@@ -189,9 +190,7 @@ class MedAgentBenchTask(Task):
             and node.targets[0].id == "MEDAGENTBENCH_PROMPT"
         )
         spec["prompt_template_sha256"] = digest(prompt)
-        spec["tool_schema_sha256"] = file_hash(
-            parity.HARBOR / "adapters/medagentbench/funcs_v1.json"
-        )
+        spec["tool_schema_sha256"] = file_hash(pins.HARBOR / "adapters/medagentbench/funcs_v1.json")
         write_json(directory / "spec.json", spec)
         try:
             result, debug, history, reference = self.episode_runner(spec)
