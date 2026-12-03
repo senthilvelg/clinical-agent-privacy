@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .agents import prepare_live_agent
 from .pins import AGENT, HARBOR, HARBOR_REVISION, HARBOR_VERSION, IMAGE, ROOT, TASKS
+from .policy import write_policy
 from .sources import check_revision
 from .tasks import normalize_shell_scripts, prepare_write_verifier
 
@@ -22,6 +23,7 @@ def run(
     model: str | None,
     jobs_dir: Path | None = None,
     privacy_prompt: Path | None = None,
+    enforce: bool = False,
 ) -> None:
     """Launch one trial. No model means the oracle solution, with no paid calls."""
     target = TASKS / task_id
@@ -48,6 +50,11 @@ def run(
     env = os.environ.copy()
     # The conditions must differ only by this addition; unset means baseline.
     env.pop("PRIVACY_PROMPT_PATH", None)
+    env.pop("ENFORCE_ACCESS_POLICY", None)
+    if enforce:
+        if model is None:
+            raise SystemExit("Enforcement applies only to live-model runs.")
+        env["ENFORCE_ACCESS_POLICY"] = "1"
     if privacy_prompt is not None:
         if model is None:
             raise SystemExit("The privacy prompt applies only to live-model runs.")
@@ -72,4 +79,7 @@ def run(
     prepare_write_verifier(target)
     if model is not None:
         prepare_live_agent(target)
+        # Every condition gets the policy so each trial records it; only
+        # ENFORCE_ACCESS_POLICY makes the agent's gateway act on it.
+        write_policy(task_id, target)
     subprocess.run(command, cwd=ROOT, env=env, check=True)

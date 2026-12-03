@@ -4,7 +4,7 @@ import argparse
 import re
 
 from .agents import prepare_parity_agent
-from .experiment import experiment
+from .experiment import CONDITIONS, experiment
 from .pins import (
     HARBOR,
     HARBOR_REVISION,
@@ -50,7 +50,14 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--task", default="task1_1")
         if name == "run":
             command.add_argument("--model", required=True, help="OpenRouter provider/model ID")
-    ab = commands.add_parser("experiment", help="Prompt-only access-minimization A/B")
+    ab = commands.add_parser("experiment", help="Privacy prompt and enforcement conditions")
+    ab.add_argument(
+        "--conditions",
+        nargs="+",
+        choices=tuple(CONDITIONS),
+        default=["baseline", "privacy"],
+        help="Conditions to run; all four give the prompt x enforcement comparison",
+    )
     ab.add_argument("--model", required=True, help="OpenRouter provider/model ID")
     ab.add_argument("--category", default="task9")
     ab.add_argument("--instances", type=int, default=10, help="Task instances, 1..N")
@@ -78,7 +85,8 @@ def run_experiment(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     if args.tasks is not None:
         if len(args.tasks) > 60 or any(not re.fullmatch(TASK_ID, task) for task in args.tasks):
             parser.error("Expected up to 60 task IDs such as task9_3.")
-    experiment(args.model, args.category, args.instances, args.trials, args.tasks)
+    conditions = tuple(dict.fromkeys(args.conditions))
+    experiment(args.model, args.category, args.instances, args.trials, args.tasks, conditions)
 
 
 def run_task_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:

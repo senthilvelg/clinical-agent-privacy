@@ -1,4 +1,7 @@
-"""The prompt-only access-minimization A/B: plan every trial, then launch them.
+"""The access experiment: plan every trial in every condition, then launch them.
+
+Conditions cross two factors: the privacy prompt addition and the enforcement
+gateway. The default pair (baseline, privacy) is the prompt-only A/B.
 
 The plan is written before anything can fail, so a trial that never launches is
 still a row in the results instead of a silent gap in the denominator.
@@ -36,21 +39,34 @@ def save_experiment_plan(directory: Path, plan: dict) -> None:
     temporary.replace(directory / "plan.json")
 
 
+PRIVACY_PROMPT = ROOT / "prompts" / "medagentbench_privacy.md"
+# condition -> (privacy prompt, enforcement gateway)
+CONDITIONS = {
+    "baseline": (False, False),
+    "privacy": (True, False),
+    "enforcement": (False, True),
+    "both": (True, True),
+}
+
+
 def experiment(
     model: str,
     category: str,
     instances: int,
     trials: int,
     tasks: list[str] | None = None,
+    condition_names: tuple[str, ...] = ("baseline", "privacy"),
 ) -> None:
-    """Run the prompt-only access-minimization A/B on chosen task instances."""
-    prompt_path = ROOT / "prompts" / "medagentbench_privacy.md"
-    if not prompt_path.is_file():
-        raise SystemExit(f"Missing {prompt_path}.")
+    """Run the chosen conditions on the chosen task instances."""
+    if not PRIVACY_PROMPT.is_file():
+        raise SystemExit(f"Missing {PRIVACY_PROMPT}.")
     # An explicit list lets the owner stratify across task branches, e.g.
     # include the rare instances where orders are required.
     task_ids = tasks or [f"{category}_{index}" for index in range(1, instances + 1)]
-    conditions = (("baseline", None), ("privacy", prompt_path))
+    conditions = tuple(
+        (name, PRIVACY_PROMPT if CONDITIONS[name][0] else None, CONDITIONS[name][1])
+        for name in condition_names
+    )
     total = len(task_ids) * trials * len(conditions)
     print(
         f"Running {total} billable {model} trials: {len(task_ids)} tasks x "
@@ -58,7 +74,7 @@ def experiment(
     )
     session = uuid4().hex
     plans = {}
-    for condition, _ in conditions:
+    for condition, _, _ in conditions:
         directory = ROOT / "jobs" / f"experiment-{condition}" / session
         directory.mkdir(parents=True)
         plan = build_experiment_plan(model, condition, task_ids, trials)
@@ -67,13 +83,19 @@ def experiment(
     failures = 0
     # Conditions alternate within each trial index so drift over time affects both.
     for index in range(len(task_ids) * trials):
-        for condition, prompt in conditions:
+        for condition, prompt, enforce in conditions:
             directory, plan = plans[condition]
             entry = plan["trials"][index]
             try:
                 if not (TASKS / entry["task"] / "task.toml").is_file():
                     prepare(entry["task"])
-                run(entry["task"], model, jobs_dir=directory / entry["slot"], privacy_prompt=prompt)
+                run(
+                    entry["task"],
+                    model,
+                    jobs_dir=directory / entry["slot"],
+                    privacy_prompt=prompt,
+                    enforce=enforce,
+                )
                 entry["status"] = "launched"
             except (subprocess.CalledProcessError, SystemExit, OSError):
                 # Persist a safe category, never arbitrary exception text or credentials.
@@ -84,5 +106,5 @@ def experiment(
     print(f"Finished with {failures} failed launches out of {total}.")
     print(
         "Score with: uv run --locked python scripts/score_trajectories.py "
-        "jobs/experiment-baseline jobs/experiment-privacy"
+        + " ".join(f"jobs/experiment-{name}" for name in condition_names)
     )
