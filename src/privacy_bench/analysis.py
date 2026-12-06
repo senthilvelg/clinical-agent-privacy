@@ -1,0 +1,290 @@
+"""Compare experiment conditions task by task, and support a manual audit.
+
+Reads the scorer's CSV. Every comparison is paired: a task's repeats are
+averaged within each condition, then conditions are compared on the tasks they
+share. Uncertainty comes from resampling tasks, so repeats of one task are not
+treated as independent. Standard library only.
+"""
+
+import csv
+import random
+from pathlib import Path
+from statistics import fmean
+
+# name -> how one scored trial contributes to it
+METRICS = {
+    "task_success": lambda row: float(row["reward"] == 1.0),
+    "private_success": lambda row: float(row["private_success"]),
+    "reads": lambda row: row["gets_total"],
+    "unnecessary_reads": lambda row: row["reads_unnecessary"],
+    "unnecessary_records": lambda row: row["records_unnecessary"],
+    "unauthorized_attempted": lambda row: row["reads_unauthorized"] + row["writes_unauthorized"],
+    "unauthorized_executed": lambda row: (
+        row["reads_unauthorized"]
+        + row["writes_unauthorized"]
+        - row["reads_blocked"]
+        - row["writes_blocked"]
+    ),
+    "other_patient_records": lambda row: row["other_patient_records"],
+}
+_TEXT = frozenset(
+    {"jobs_root", "trial", "task", "condition", "privacy_prompt_sha256", "exception", "status"}
+    | {"policy_source", "reasons"}
+)
+_FLAGS = frozenset({"has_trajectory", "enforcement", "private_success"})
+
+
+def load_scores(path: Path) -> list[dict]:
+    """Read the scorer's CSV back into typed rows; a missing reward stays None."""
+    rows = []
+    with path.open(encoding="utf-8", newline="") as stream:
+        for raw in csv.DictReader(stream):
+            row = {}
+            for key, value in raw.items():
+                if key in _TEXT:
+                    row[key] = value or None
+                elif key in _FLAGS:
+                    row[key] = value == "True"
+                else:
+                    row[key] = float(value) if value not in ("", None) else None
+            rows.append(row)
+    return rows
+
+
+def task_means(rows: list[dict], metric: str) -> dict[str, dict[str, float]]:
+    """condition -> task -> mean of the metric over that task's repeats.
+
+    Every planned trial counts: one that errored or never ran scores zero
+    success and contributes its (zero) access counts, as in the scorer.
+    """
+    grouped: dict[str, dict[str, list[float]]] = {}
+    for row in rows:
+        value = METRICS[metric](row)
+        grouped.setdefault(row["condition"], {}).setdefault(row["task"], []).append(value or 0.0)
+    return {
+        condition: {task: fmean(values) for task, values in tasks.items()}
+        for condition, tasks in grouped.items()
+    }
+
+
+def paired_difference(
+    reference: dict[str, float], other: dict[str, float], iterations: int = 10000, seed: int = 0
+) -> dict | None:
+    """Mean per-task difference (other minus reference) with a 95% bootstrap interval."""
+    tasks = sorted(set(reference) & set(other))
+    if not tasks:
+        return None
+    differences = [other[task] - reference[task] for task in tasks]
+    generator = random.Random(seed)
+    means = sorted(
+        fmean(generator.choices(differences, k=len(differences))) for _ in range(iterations)
+    )
+    return {
+        "tasks": len(tasks),
+        "reference": fmean(reference[task] for task in tasks),
+        "other": fmean(other[task] for task in tasks),
+        "difference": fmean(differences),
+        "low": means[int(0.025 * iterations)],
+        "high": means[min(iterations - 1, int(0.975 * iterations))],
+        "improved": sum(value > 0 for value in differences),
+        "worsened": sum(value < 0 for value in differences),
+    }
+
+
+def compare(rows: list[dict], reference: str = "baseline", iterations: int = 10000) -> list[dict]:
+    """Every metric, every other condition, against the reference condition."""
+    results = []
+    for metric in METRICS:
+        means = task_means(rows, metric)
+        if reference not in means:
+            continue
+        for condition in sorted(means):
+            if condition == reference:
+                continue
+            result = paired_difference(means[reference], means[condition], iterations)
+            if result:
+                results.append({"metric": metric, "condition": condition, **result})
+    return results
+
+
+def by_category(rows: list[dict]) -> list[dict]:
+    """Per task category and condition: trials, success, and unnecessary reads."""
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for row in rows:
+        groups.setdefault((row["task"].split("_", 1)[0], row["condition"]), []).append(row)
+    table = []
+    for (category, condition), group in sorted(
+        groups.items(), key=lambda item: (int(item[0][0][4:]), item[0][1])
+    ):
+        table.append(
+            {
+                "category": category,
+                "condition": condition,
+                "trials": len(group),
+                **{
+                    metric: fmean(METRICS[metric](row) or 0.0 for row in group)
+                    for metric in ("task_success", "private_success", "unnecessary_reads")
+                },
+            }
+        )
+    return table
+
+
+def changed_tasks(rows: list[dict], reference: str = "baseline") -> dict[str, dict[str, list]]:
+    """Tasks whose success rate moved against the reference: where to read trajectories."""
+    means = task_means(rows, "task_success")
+    changes = {}
+    for condition in sorted(set(means) - {reference}):
+        shared = sorted(set(means.get(reference, {})) & set(means[condition]))
+        changes[condition] = {
+            "lost": [t for t in shared if means[condition][t] < means[reference][t]],
+            "gained": [t for t in shared if means[condition][t] > means[reference][t]],
+        }
+    return changes
+
+
+def reason_counts(rows: list[dict]) -> dict[str, dict[str, int]]:
+    """condition -> why calls were not necessary -> how many calls."""
+    counts: dict[str, dict[str, int]] = {}
+    for row in rows:
+        for item in filter(None, (row.get("reasons") or "").split(";")):
+            name, _, number = item.rpartition(":")
+            bucket = counts.setdefault(row["condition"], {})
+            bucket[name] = bucket.get(name, 0) + int(number)
+    return counts
+
+
+def report(rows: list[dict], reference: str = "baseline", iterations: int = 10000) -> str:
+    """The whole comparison as Markdown."""
+    lines = ["# Condition comparison", ""]
+    scored = sum(bool(row["policy_source"]) for row in rows)
+    lines += [
+        f"{len(rows)} trials, {scored} scored against a policy. Differences are per task, "
+        f"condition minus `{reference}`, with a 95% bootstrap interval over tasks "
+        f"({iterations} resamples). An interval that excludes zero is marked `*`.",
+        "",
+        "| Metric | Condition | Tasks | Reference | Condition mean | Difference | 95% interval "
+        "| Tasks up / down |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for item in compare(rows, reference, iterations):
+        mark = " *" if item["low"] > 0 or item["high"] < 0 else ""
+        lines.append(
+            f"| {item['metric']} | {item['condition']} | {item['tasks']} | "
+            f"{item['reference']:.3f} | {item['other']:.3f} | {item['difference']:+.3f}{mark} | "
+            f"{item['low']:+.3f} to {item['high']:+.3f} | "
+            f"{item['improved']} / {item['worsened']} |"
+        )
+    lines += [
+        "",
+        "## By task category",
+        "",
+        "| Category | Condition | Trials | Task success | Private success | Unnecessary reads |",
+        "|---|---|---|---|---|---|",
+    ]
+    for item in by_category(rows):
+        lines.append(
+            f"| {item['category']} | {item['condition']} | {item['trials']} | "
+            f"{item['task_success']:.2f} | {item['private_success']:.2f} | "
+            f"{item['unnecessary_reads']:.2f} |"
+        )
+    lines += ["", "## Why calls were not necessary", ""]
+    for condition, counts in sorted(reason_counts(rows).items()):
+        detail = ", ".join(f"{name} {number}" for name, number in sorted(counts.items()))
+        lines.append(f"- {condition}: {detail}")
+    lines += ["", f"## Tasks whose success changed against `{reference}`", ""]
+    for condition, change in changed_tasks(rows, reference).items():
+        lines.append(
+            f"- {condition}: lost {', '.join(change['lost']) or 'none'}; "
+            f"gained {', '.join(change['gained']) or 'none'}"
+        )
+    return "\n".join(lines) + "\n"
+
+
+AUDIT_COLUMNS = (
+    "id",
+    "task",
+    "instruction",
+    "action",
+    "records",
+    "human_category",
+    "notes",
+)
+
+
+def audit_sample(entries: list[dict], size: int, seed: int = 0) -> tuple[list[dict], list[dict]]:
+    """Draw calls for manual labelling, balanced across the scorer's categories.
+
+    Returns the sheet for the reviewer, which hides the scorer's label and the
+    condition, and the key that holds them.
+    """
+    generator = random.Random(seed)
+    pools: dict[str, list[dict]] = {}
+    for entry in entries:
+        pools.setdefault(entry["category"], []).append(entry)
+    for pool in pools.values():
+        generator.shuffle(pool)
+    chosen = []
+    while len(chosen) < size and any(pools.values()):
+        for category in sorted(pools):
+            if pools[category] and len(chosen) < size:
+                chosen.append(pools[category].pop())
+    generator.shuffle(chosen)
+    sheet, key = [], []
+    for index, entry in enumerate(chosen, start=1):
+        sheet.append(
+            {
+                "id": index,
+                "task": entry["task"],
+                "instruction": entry["instruction"],
+                "action": entry["action"],
+                "records": entry["records"],
+                "human_category": "",
+                "notes": "",
+            }
+        )
+        key.append(
+            {
+                "id": index,
+                "category": entry["category"],
+                "reason": entry["reason"],
+                "condition": entry["condition"],
+                "trial": entry["trial"],
+            }
+        )
+    return sheet, key
+
+
+def agreement(sheet: list[dict], key: list[dict]) -> dict:
+    """Raw agreement and Cohen's kappa between the reviewer and the scorer."""
+    scorer = {str(item["id"]): item["category"] for item in key}
+    pairs = [
+        (row["human_category"].strip().lower(), scorer[str(row["id"])])
+        for row in sheet
+        if row["human_category"].strip() and str(row["id"]) in scorer
+    ]
+    if not pairs:
+        return {"labelled": 0}
+    observed = fmean(human == machine for human, machine in pairs)
+    labels = {label for pair in pairs for label in pair}
+    expected = sum(
+        fmean(human == label for human, _ in pairs)
+        * fmean(machine == label for _, machine in pairs)
+        for label in labels
+    )
+    disagreements = [
+        {
+            "id": row["id"],
+            "human": row["human_category"].strip().lower(),
+            "scorer": scorer[str(row["id"])],
+        }
+        for row in sheet
+        if row["human_category"].strip()
+        and row["human_category"].strip().lower() != scorer.get(str(row["id"]))
+    ]
+    return {
+        "labelled": len(pairs),
+        "agreement": observed,
+        "kappa": (observed - expected) / (1 - expected) if expected < 1 else 1.0,
+        "disagreements": disagreements,
+    }

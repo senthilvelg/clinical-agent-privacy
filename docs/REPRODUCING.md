@@ -236,6 +236,53 @@ uv run --locked python scripts/score_trajectories.py jobs/experiment-baseline jo
 ```
 
 The same scorer is installed as `uv run --locked privacy-bench-score`.
+
+### Prompt x enforcement, comparison and audit
+
+Definitions and limits are in [the experiment protocol](EXPERIMENTS.md#prompt-x-enforcement-on-medagentbench-2026-12-03).
+Run all four conditions by adding `--conditions baseline privacy enforcement both`
+to the `experiment` command. Then score every condition (the scorer's default
+roots) and compare them task by task:
+
+```sh
+uv run --locked python scripts/score_trajectories.py
+uv run --locked python scripts/analyze_experiment.py compare
+```
+
+`compare` writes `outputs/experiment/analysis.md`: per-task paired differences
+against the baseline with 95% bootstrap intervals over tasks, a table per task
+category, why calls were not necessary, and the tasks whose success changed.
+
+To check the scorer's labels by hand, draw a blind sample, fill in
+`human_category` in `audit_sheet.csv` without opening `audit_key.csv`, and
+compute agreement:
+
+```sh
+uv run --locked python scripts/analyze_experiment.py audit-sample jobs/experiment-baseline jobs/experiment-privacy --size 40
+uv run --locked python scripts/analyze_experiment.py audit-agreement
+```
+
+### Checks that need no model
+
+Scripted controls stand in for a model and exercise Docker, the FHIR server,
+the gateway, the access log and the scorer with no key and no cost. Their
+reward is not meaningful and their rows are not research results:
+
+```sh
+uv run --project tools/harbor --locked python scripts/medagentbench.py experiment --model control/intruder --tasks task4_1 task2_1 --trials 1 --conditions baseline privacy enforcement both
+```
+
+`control/minimal` makes only the reference read, `control/greedy` reads the
+task's own patient broadly, and `control/intruder` reaches outside that patient.
+
+The exposure survey counts, for every task, the records its necessary reads
+return and the records in the same patient's chart. Start the pinned image
+with the FHIR port published, wait for it to answer, then run the survey:
+
+```sh
+docker run -d --name fhir -p 8080:8080 --memory 4g docker.io/alienkevin/medagentbench-harbor@sha256:34f39c0b68c837af39b8e7008bf0d6ab6f862c9595ff24c317db8170d7154b69 bash -lc "sleep infinity"
+uv run --project tools/harbor --locked python scripts/medagentbench.py exposure
+```
 The scorer writes `outputs/experiment/scores.csv` and prints per-condition
 means: GET queries classified as scoped (patient and code filters, matching
 the reference solutions' own minimum), patient-broad, unfiltered, or identity

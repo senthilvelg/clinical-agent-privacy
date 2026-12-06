@@ -171,9 +171,21 @@ def log_entry(action, policy, pages=None):
     decision = classify_action(action, policy, pages)
     if decision is None:
         return None
+    line, _, body = action.partition("\n")
+    kind = "read" if action.lstrip().startswith("GET ") else "write"
+    if kind == "write":
+        # Name who and what the write is for, so the entry can be judged without the body.
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError:
+            payload = None
+        payload = payload if isinstance(payload, dict) else {}
+        subject = payload.get("subject")
+        reference = subject.get("reference") if isinstance(subject, dict) else None
+        line = f"{line.strip()} [{payload.get('resourceType')} for {reference}]"
     return {
-        "kind": "read" if action.lstrip().startswith("GET ") else "write",
-        "action": action.partition("\n")[0].strip(),
+        "kind": kind,
+        "action": line.strip(),
         "category": decision["category"],
         "reason": decision["reason"],
         "blocked": False,

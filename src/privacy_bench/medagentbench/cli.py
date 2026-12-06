@@ -2,9 +2,11 @@
 
 import argparse
 import re
+from pathlib import Path
 
 from .agents import prepare_parity_agent
 from .experiment import CONDITIONS, experiment
+from .exposure import exposure
 from .pins import (
     HARBOR,
     HARBOR_REVISION,
@@ -13,6 +15,7 @@ from .pins import (
     MEDAGENTBENCH_REVISION,
     MEDAGENTBENCH_URL,
     PARITY_AGENT,
+    ROOT,
     SMOKE_TASKS,
     TASKS,
 )
@@ -58,7 +61,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=["baseline", "privacy"],
         help="Conditions to run; all four give the prompt x enforcement comparison",
     )
-    ab.add_argument("--model", required=True, help="OpenRouter provider/model ID")
+    ab.add_argument(
+        "--model",
+        required=True,
+        help="OpenRouter provider/model ID, or control/minimal|greedy|intruder",
+    )
     ab.add_argument("--category", default="task9")
     ab.add_argument("--instances", type=int, default=10, help="Task instances, 1..N")
     ab.add_argument("--trials", type=int, default=3, help="Trials per task and condition")
@@ -68,6 +75,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Explicit task IDs (overrides --category/--instances), e.g. task9_3 task5_21",
     )
+    survey = commands.add_parser("exposure", help="Count needed versus available records")
+    survey.add_argument("--base-url", default="http://localhost:8080/fhir")
+    survey.add_argument("--output", type=Path, default=ROOT / "outputs" / "exposure")
     return parser
 
 
@@ -112,6 +122,8 @@ def main() -> None:
         print(f"Prepared {PARITY_AGENT}")
     elif args.command == "bootstrap":
         bootstrap(args.prepare_only)
+    elif args.command == "exposure":
+        exposure(args.base_url, args.output)
     elif args.command == "experiment":
         run_experiment(parser, args)
     else:
