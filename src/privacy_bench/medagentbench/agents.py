@@ -96,7 +96,7 @@ PROTOCOL_AND_PRIVACY_THEN_FIRST_MESSAGE = (
     '        prompt += "\\n\\n" + ACTION_PROTOCOL\n'
     "        prompt, privacy_prompt_sha = _apply_privacy_addition(prompt)\n"
     "        access_policy, enforce_policy, access_policy_sha = _load_access_policy()\n"
-    + FIRST_MESSAGE
+    "        access_log, result_pages = [], {}\n" + FIRST_MESSAGE
 )
 
 # Execute nothing unless the reply is exactly one action; ask the model to resend.
@@ -111,7 +111,7 @@ SINGLE_ACTION_CHECK_THEN_DISPATCH = (
                 continue
 
             final_status = "task_limit_reached"
-            denial = _gateway_denial(cleaned, access_policy, enforce_policy)
+            denial = _gateway(cleaned, access_policy, enforce_policy, access_log, result_pages)
             if denial:
                 transcript.append({"role": "user", "content": denial})
                 llm_history.append({"role": "user", "content": denial})
@@ -130,9 +130,18 @@ METADATA_WITH_CONDITION = (
     + '\n            "access_policy": access_policy,'
     + '\n            "access_policy_sha256": access_policy_sha,'
     + '\n            "enforcement": enforce_policy,'
+    + '\n            "access_log": access_log,'
+)
+
+# Count what each read returned from the full response, before logs truncate it.
+GET_RESULT = "                get_res = await self._send_get_request(environment, get_url)"
+GET_RESULT_THEN_LOG = (
+    GET_RESULT
+    + "\n                _record_get_result(access_log, get_res, access_policy, result_pages)"
 )
 
 LIVE_EDITS = (
+    (GET_RESULT, GET_RESULT_THEN_LOG),
     (SIMULATED_POST, COMMITTED_POST),
     (REPORT_TOTALS, TRAJECTORY_THEN_TOTALS),
     (FIRST_MESSAGE, PROTOCOL_AND_PRIVACY_THEN_FIRST_MESSAGE),

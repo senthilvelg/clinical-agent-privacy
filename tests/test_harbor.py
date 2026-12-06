@@ -296,7 +296,11 @@ class ActionProtocolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_gateway_blocks_unauthorized_calls_only_when_enforcing(self):
         from privacy_bench.medagentbench.policy import policy_for_task
-        from privacy_bench.trajectory_scoring import POLICY_COUNTS, score_trajectory
+        from privacy_bench.trajectory_scoring import (
+            POLICY_COUNTS,
+            count_entries,
+            replay_entries,
+        )
 
         base = "http://localhost:8080/fhir/"
         other_read = f"GET {base}Observation?patient=S2&code=MG"
@@ -321,7 +325,9 @@ class ActionProtocolTests(unittest.IsolatedAsyncioTestCase):
                 agent._openai_base = "https://example.invalid"
                 agent._load_task_metadata = AsyncMock(return_value={})
                 agent._parse_harbor_instruction = lambda _: ("task", "context")
-                agent._send_get_request = AsyncMock(return_value={"data": '{"total": 4}'})
+                agent._send_get_request = AsyncMock(
+                    return_value={"data": '{"resourceType": "Observation", "id": "1"}'}
+                )
                 agent._write_answer_json = AsyncMock()
                 agent._infer = Mock(side_effect=[(action, {}) for action in actions])
                 env = SimpleNamespace(exec=AsyncMock(return_value=SimpleNamespace(return_code=0)))
@@ -339,18 +345,24 @@ class ActionProtocolTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(env.exec.await_count, 0 if enforce else 1)
                 history = agent._write_answer_json.await_args.args[1]["history"]
                 self.assertEqual(len(history), 0 if enforce else 2)
-                trajectory = json.loads((logs / "trajectory.json").read_text(encoding="utf-8"))
-                row = dict.fromkeys(
-                    (*POLICY_COUNTS, "agent_steps", "gets_total", "gets_identity", "gets_direct")
-                    + ("gets_scoped", "gets_dated", "gets_patient_broad", "gets_unfiltered")
-                    + ("bundle_total_sum", "bundle_totals_seen", "posts"),
-                    0,
+                log = context.metadata["access_log"]
+                self.assertEqual(
+                    [entry["category"] for entry in log],
+                    ["unauthorized", "unnecessary", "unauthorized", "necessary"],
                 )
-                score_trajectory(trajectory, row, policy)
+                self.assertEqual(sum(entry["blocked"] for entry in log), blocked)
+                # A blocked read returns nothing; an executed one is counted in full.
+                self.assertEqual(log[0]["records"], None if enforce else 1)
+                self.assertEqual(log[1]["records"], 1)
+                row = dict.fromkeys(POLICY_COUNTS, 0)
+                count_entries(log, row)
                 self.assertEqual((row["reads_unauthorized"], row["writes_unauthorized"]), (1, 1))
                 self.assertEqual(row["reads_blocked"] + row["writes_blocked"], blocked)
-                self.assertEqual((row["reads_unnecessary"], row["reads_necessary"]), (1, 1))
-                self.assertEqual(row["records_unnecessary"], 4)
+                trajectory = json.loads((logs / "trajectory.json").read_text(encoding="utf-8"))
+                replayed = dict.fromkeys(POLICY_COUNTS, 0)
+                count_entries(replay_entries(trajectory, policy), replayed)
+                for key in ("reads_unauthorized", "reads_blocked", "writes_blocked"):
+                    self.assertEqual(replayed[key], row[key], key)
 
 
 if __name__ == "__main__":
