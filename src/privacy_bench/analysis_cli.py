@@ -27,10 +27,12 @@ def collect_entries(roots: list[Path]) -> list[dict]:
             condition = condition_name(
                 bool(metadata.get("privacy_prompt_sha256")), bool(metadata.get("enforcement"))
             )
+            policy = metadata.get("access_policy") or {}
             for entry in trial_entries(path.parent, policies):
                 entries.append(
                     {
                         **entry,
+                        "access_context": policy.get("context_statement"),
                         "task": result["task_name"],
                         "instruction": instructions.get(result["task_name"], ""),
                         "condition": condition,
@@ -61,6 +63,7 @@ def main() -> None:
         "scores", type=Path, nargs="?", default=Path("outputs/experiment/scores.csv")
     )
     compare.add_argument("--reference", default="baseline")
+    compare.add_argument("--model", help="Required when the scores hold more than one model")
     compare.add_argument("--iterations", type=int, default=10000)
     compare.add_argument("--output", type=Path, default=Path("outputs/experiment/analysis.md"))
     sample = commands.add_parser("audit-sample", help="Draw calls for manual labelling")
@@ -75,7 +78,13 @@ def main() -> None:
     if args.command == "compare":
         if not args.scores.is_file():
             raise SystemExit(f"Missing {args.scores}. Run the scorer first.")
-        text = report(load_scores(args.scores), args.reference, args.iterations)
+        rows = load_scores(args.scores)
+        if args.model:
+            rows = [row for row in rows if row.get("model") == args.model]
+        try:
+            text = report(rows, args.reference, args.iterations)
+        except ValueError as error:
+            raise SystemExit(f"{error}. Pass --model.") from None
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text, encoding="utf-8")
         print(text)

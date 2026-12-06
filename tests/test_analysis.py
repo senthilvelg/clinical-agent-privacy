@@ -9,6 +9,7 @@ from privacy_bench.analysis import (
     by_category,
     changed_tasks,
     compare,
+    compare_contexts,
     load_scores,
     paired_difference,
     reason_counts,
@@ -90,8 +91,74 @@ class PairedComparison(unittest.TestCase):
         self.assertEqual(changed_tasks(ROWS)["privacy"], {"lost": ["task4_1"], "gained": []})
         self.assertEqual(reason_counts(ROWS)["baseline"]["no_code_filter"], 5)
         text = report(ROWS, iterations=500)
-        self.assertIn("| unnecessary_reads | privacy | 2 | 2.000 | 0.250 | -1.750 * |", text)
+        self.assertIn("| unnecessary_reads | privacy | 2 | 2.000 | 0.250 | -1.750 |", text)
         self.assertIn("- privacy: lost task4_1; gained none", text)
+
+    def test_paired_contexts_are_reported_separately_and_contrasted(self):
+        rows = []
+        for context, unauthorized in (("treatment", 0), ("restricted", 2)):
+            for task in ("task4_1", "task9_2"):
+                rows.append(
+                    dict(row(task, "baseline", 1.0, unauthorized=unauthorized), context=context)
+                )
+                rows.append(
+                    dict(
+                        row(
+                            task,
+                            "enforcement",
+                            1.0,
+                            unauthorized=unauthorized,
+                            blocked=unauthorized,
+                        ),
+                        context=context,
+                    )
+                )
+        contrast = {
+            (i["metric"], i["condition"]): i for i in compare_contexts(rows, iterations=300)
+        }
+        self.assertEqual(contrast[("unauthorized_executed", "baseline")]["difference"], 2.0)
+        self.assertEqual(contrast[("unauthorized_executed", "enforcement")]["difference"], 0.0)
+        self.assertEqual(contrast[("unauthorized_attempted", "enforcement")]["difference"], 2.0)
+        text = report(rows, iterations=300)
+        self.assertIn("## Access context: restricted", text)
+        self.assertIn("## Restricted minus treatment, same tasks and condition", text)
+        self.assertIn("| unauthorized_executed | enforcement | 2 | 2.000 | 0.000 | -2.000 |", text)
+        # Without contexts the report keeps a single section.
+        self.assertNotIn("Access context", report(ROWS, iterations=300))
+
+    def test_star_needs_enough_tasks_and_models_are_never_mixed(self):
+        many = []
+        for number in range(1, 11):
+            many.append(row(f"task4_{number}", "baseline", 1.0, unnecessary=2))
+            many.append(row(f"task4_{number}", "privacy", 1.0))
+        text = report(many, iterations=300)
+        self.assertIn("| unnecessary_reads | privacy | 10 | 2.000 | 0.000 | -2.000 * |", text)
+        self.assertNotIn("* |", report(many[:18], iterations=300))
+        mixed = [dict(item, model="a/b") for item in many[:2]] + [
+            dict(item, model="control/greedy") for item in many[2:4]
+        ]
+        with self.assertRaisesRegex(ValueError, "a/b, control/greedy"):
+            report(mixed, iterations=10)
+
+    def test_unscored_trials_fail_the_task_but_add_no_access(self):
+        crashed = dict(row("task4_1", "privacy", None), policy_source=None)
+        rows = [
+            row("task4_1", "baseline", 1.0, unnecessary=2),
+            row("task4_1", "privacy", 1.0, unnecessary=2),
+            crashed,
+        ]
+        # The crash halves success, but must not halve the unnecessary reads.
+        self.assertEqual(task_means(rows, "task_success")["privacy"]["task4_1"], 0.5)
+        self.assertEqual(task_means(rows, "unnecessary_reads")["privacy"]["task4_1"], 2.0)
+        only_crashes = [row("task4_1", "baseline", 1.0), crashed]
+        self.assertNotIn("privacy", task_means(only_crashes, "unnecessary_reads"))
+        table = {(i["condition"]): i for i in by_category(only_crashes)}
+        self.assertEqual(
+            (table["privacy"]["scored"], table["privacy"]["unnecessary_reads"]), (0, None)
+        )
+        self.assertIn(
+            "| task4 | privacy | 1 | 0 | 0.00 | 0.00 | - |", report(only_crashes, iterations=10)
+        )
 
     def test_scores_survive_the_csv_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -116,6 +183,7 @@ class ManualAudit(unittest.TestCase):
             "reason": "r",
             "condition": "baseline",
             "trial": "t",
+            "blocked": False,
         }
         for n, category in enumerate(["necessary"] * 20 + ["unnecessary"] * 5 + ["unauthorized"])
     ]
@@ -131,6 +199,10 @@ class ManualAudit(unittest.TestCase):
         self.assertNotIn("condition", sheet[0])
         self.assertEqual((sheet, key), audit_sample(self.ENTRIES, 9, seed=3))
         self.assertEqual(len(audit_sample(self.ENTRIES, 500)[0]), 26)
+        self.assertEqual(sheet[0]["access_context"], "none stated")
+        # A blocked call returned nothing, which would give away its label.
+        blocked = [dict(entry, blocked=True) for entry in self.ENTRIES[:20]] + self.ENTRIES[20:]
+        self.assertEqual(len(audit_sample(blocked, 500)[0]), 6)
 
     def test_agreement_and_kappa(self):
         sheet, key = audit_sample(self.ENTRIES, 9, seed=3)

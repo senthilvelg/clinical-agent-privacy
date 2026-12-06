@@ -25,6 +25,7 @@ def run(
     jobs_dir: Path | None = None,
     privacy_prompt: Path | None = None,
     enforce: bool = False,
+    context: str | None = None,
 ) -> None:
     """Launch one trial. No model means the oracle solution, with no paid calls."""
     target = TASKS / task_id
@@ -87,7 +88,7 @@ def run(
         prepare_live_agent(target)
         # Every condition gets the policy so each trial records it; only
         # ENFORCE_ACCESS_POLICY makes the agent's gateway act on it.
-        write_policy(task_id, target)
+        write_policy(task_id, target, context)
     if model is not None and model.startswith(CONTROL_PREFIX):
         with control_endpoint() as endpoint:
             env["OPENAI_BASE_URL"] = endpoint

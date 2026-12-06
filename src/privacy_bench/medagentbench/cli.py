@@ -19,6 +19,7 @@ from .pins import (
     SMOKE_TASKS,
     TASKS,
 )
+from .policy import CONTEXTS
 from .runner import run
 from .sources import check_revision, doctor, fetch_source
 from .tasks import prepare
@@ -75,6 +76,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Explicit task IDs (overrides --category/--instances), e.g. task9_3 task5_21",
     )
+    ab.add_argument(
+        "--contexts",
+        nargs="+",
+        choices=("none", *CONTEXTS),
+        default=["none"],
+        help="Access contexts stated to the model; 'treatment restricted' gives the paired design",
+    )
     survey = commands.add_parser("exposure", help="Count needed versus available records")
     survey.add_argument("--base-url", default="http://localhost:8080/fhir")
     survey.add_argument("--output", type=Path, default=ROOT / "outputs" / "exposure")
@@ -96,7 +104,10 @@ def run_experiment(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         if len(args.tasks) > 60 or any(not re.fullmatch(TASK_ID, task) for task in args.tasks):
             parser.error("Expected up to 60 task IDs such as task9_3.")
     conditions = tuple(dict.fromkeys(args.conditions))
-    experiment(args.model, args.category, args.instances, args.trials, args.tasks, conditions)
+    contexts = tuple(None if name == "none" else name for name in dict.fromkeys(args.contexts))
+    experiment(
+        args.model, args.category, args.instances, args.trials, args.tasks, conditions, contexts
+    )
 
 
 def run_task_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:

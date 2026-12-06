@@ -96,7 +96,8 @@ PROTOCOL_AND_PRIVACY_THEN_FIRST_MESSAGE = (
     '        prompt += "\\n\\n" + ACTION_PROTOCOL\n'
     "        prompt, privacy_prompt_sha = _apply_privacy_addition(prompt)\n"
     "        access_policy, enforce_policy, access_policy_sha = _load_access_policy()\n"
-    "        access_log, result_pages = [], {}\n" + FIRST_MESSAGE
+    "        access_log, result_pages = [], {}\n"
+    "        prompt = _with_access_context(prompt, access_policy)\n" + FIRST_MESSAGE
 )
 
 # Execute nothing unless the reply is exactly one action; ask the model to resend.

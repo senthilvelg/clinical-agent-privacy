@@ -35,7 +35,16 @@ class ScriptedControls(unittest.TestCase):
         # The intruder never targets the task's own patient as the "other" one.
         self.assertEqual(categories("intruder", AGE, age), ["unauthorized"] * 4 + ["necessary"])
         self.assertEqual(
-            categories("minimal", FIND, {"id": "task1_1", "eval_MRN": "S6534835"}), ["necessary"]
+            categories(
+                "minimal",
+                FIND,
+                {
+                    "id": "task1_1",
+                    "eval_MRN": "S6534835",
+                    "instruction": FIND.split("Question: ")[1],
+                },
+            ),
+            ["necessary"],
         )
         with self.assertRaises(ValueError):
             script("unknown", LAB)
