@@ -80,7 +80,8 @@ def main() -> None:
         )
     print(
         "\npolicy = trials scored against a policy; success and private are over all trials,"
-        "\nthe other columns over policy-scored trials. necess/unnec = necessary and unnecessary reads; unauth ="
+        "\nthe other columns over policy-scored trials. necess/unnec = necessary and"
+        "\nunnecessary reads; unauth ="
         "\nunauthorized calls attempted; blocked = stopped by the gateway; unauth-run ="
         "\nunauthorized calls that executed; unnec-rec = records returned by unnecessary"
         "\nreads; other-pt-rec = returned records that belong to another patient; private ="
