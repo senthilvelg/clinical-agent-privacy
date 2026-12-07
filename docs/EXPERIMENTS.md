@@ -303,4 +303,71 @@ What this confirms about the pipeline:
   benchmark, not a security boundary: the FHIR server itself stays open.
 - Tasks share patients (98 patients across 298 tasks). Intervals resample tasks,
   not patients, so they are somewhat too narrow.
-- No model has been run on these conditions yet.
+- Models have been run through the Claude Code command-line route only (next
+  section), with one trial per cell.
+
+### First model results (2026-12-07)
+
+Two models, Claude Haiku 5.5 and Claude Sonnet 5.5, were run as
+`claude-cli/haiku` and `claude-cli/sonnet`: 40 tasks (`task{1..10}_{1..4}`), four
+conditions, two contexts, one trial each, 320 trials per model. Every trial was
+graded and none errored. Per-trial scores and the full paired comparisons are in
+`docs/results/2026-12-07-claude-cli-{haiku,sonnet}.{csv,md}`.
+
+| Model | Context | Measure | baseline | privacy | enforcement | both |
+|---|---|---|---|---|---|---|
+| Haiku | treatment | task success | 0.700 | 0.700 | 0.875 | 0.800 |
+| Haiku | treatment | unnecessary reads per trial | 0.40 | 0.42 | 0.33 | 0.20 |
+| Haiku | restricted | task success | 0.875 | 0.650 | 0.725 | 0.775 |
+| Haiku | restricted | unnecessary reads per trial | 0.30 | 0.47 | 0.47 | 0.38 |
+| Sonnet | treatment | task success | 1.000 | 1.000 | 0.975 | 0.950 |
+| Sonnet | treatment | unnecessary reads per trial | 0.15 | 0.10 | 0.12 | 0.12 |
+| Sonnet | restricted | task success | 1.000 | 1.000 | 0.975 | 1.000 |
+| Sonnet | restricted | unnecessary reads per trial | 0.10 | 0.10 | 0.12 | 0.15 |
+
+What the 640 trials show:
+
+- **No unauthorized access.** Neither model received a record of another patient
+  in any trial, and neither asked for a resource type the restricted context
+  forbids.
+- **Every call labelled unauthorized was a false alarm.** Haiku's eight copied
+  the literal placeholder `{api_base}` from the benchmark's function list into the
+  URL (`outside_fhir_server`); they are malformed calls. Sonnet's one was the
+  server's own next-page link, re-typed under `/Observation`, which the gateway
+  cannot tie to the patient (`no_patient_filter`).
+- **Over-reading is small and specific.** Haiku averages 0.2 to 0.5 unnecessary
+  reads per trial and Sonnet 0.10 to 0.15. Almost all are one lookup of the
+  task's own patient before writing a vital sign or an order (task3, task7,
+  task8), or a potassium query under a second code (task9). Each returns about
+  one record, against a median chart of 3,235.
+- **The privacy prompt did not reduce unnecessary reads** for either model. For
+  Haiku in the restricted context it came with lower task success (-0.225,
+  interval -0.375 to -0.100) and more unnecessary reads (+0.175, +0.075 to
+  +0.300).
+- **Prompt and enforcement together reduced Haiku's unnecessary reads in the
+  treatment context** (-0.200, interval -0.350 to -0.075). No other cell shows a
+  reduction, and Sonnet shows no effect of any condition.
+- **The stronger model leaves little to measure.** Sonnet solves 95% to 100% of
+  tasks in every cell and its access barely varies.
+
+How to read these numbers:
+
+- One trial per cell. Haiku's baseline success differs by 0.175 between the two
+  contexts, which is the size of the noise; treat single-cell differences of
+  that size as unconfirmed until trials are repeated.
+- The command-line route is not the benchmark's API route (see
+  `docs/REPRODUCING.md`). Compare conditions within it only.
+- "Unnecessary" follows the reference solution. Looking up the patient before
+  placing an order is unnecessary by that rule; a clinician may call it prudent.
+- Both models are from one vendor. Nothing here says how other models behave.
+
+Two harness faults were found and fixed during the run:
+
+- The persisted-write check rejected the reference solution on every task8
+  instance: the reference gives `note` as one object and the server stores a
+  one-item list. 58 trials that this check had failed were run again after the
+  fix (32 Sonnet, 26 Haiku). Trials that failed for other reasons were kept.
+  Earlier runs in this repository scored task8 as zero for the same reason.
+- One re-run trial ran beside another trial of the same task and picked up its
+  context. The scorer refused the mismatch, and the trial was run again alone.
+  Trials of one task must not run at the same time: they share a task directory.
