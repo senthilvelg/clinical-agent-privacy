@@ -9,6 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from .agents import prepare_live_agent
+from .claude_cli import CLI_PREFIX, cli_endpoint
 from .controls import CONTROL_PREFIX, CONTROLS, control_endpoint
 from .pins import AGENT, HARBOR, HARBOR_REVISION, HARBOR_VERSION, IMAGE, ROOT, TASKS
 from .policy import write_policy
@@ -71,6 +72,9 @@ def run(
             if model.removeprefix(CONTROL_PREFIX) not in CONTROLS:
                 raise SystemExit(f"Unknown control. Use one of: {', '.join(CONTROLS)}.")
             key = "scripted-control"
+        elif model.startswith(CLI_PREFIX):
+            # Served locally by the Claude Code login; no key is read or sent.
+            key = "claude-cli"
         elif not key:
             raise SystemExit("Set OPENROUTER_API_KEY in your shell before running a model.")
         env["OPENAI_API_KEY"] = key
@@ -89,8 +93,13 @@ def run(
         # Every condition gets the policy so each trial records it; only
         # ENFORCE_ACCESS_POLICY makes the agent's gateway act on it.
         write_policy(task_id, target, context)
+    local = None
     if model is not None and model.startswith(CONTROL_PREFIX):
-        with control_endpoint() as endpoint:
+        local = control_endpoint
+    elif model is not None and model.startswith(CLI_PREFIX):
+        local = cli_endpoint
+    if local is not None:
+        with local() as endpoint:
             env["OPENAI_BASE_URL"] = endpoint
             subprocess.run(command, cwd=ROOT, env=env, check=True)
         return

@@ -414,3 +414,12 @@ outputs/ and jobs/ are ignored to prevent accidental sharing of traces or large
 artifacts. Publish an explicitly reviewed synthetic result bundle with provenance
 and checksums when results exist. The original graded proposal contains identifying
 information; choose what to distribute before making the repository public.
+
+## Running without an OpenRouter key
+
+`--model claude-cli/<model>` (for example `claude-cli/haiku`) sends the agent's
+requests to the Claude Code command line you are signed in to, with its tools,
+MCP servers and settings switched off. It needs no key, but it uses your Claude
+Code allowance. It is not the benchmark's published route: the command line
+ignores `temperature` and `max_tokens` and adds a short context of its own.
+Compare conditions within this route only, and name the route with any result.

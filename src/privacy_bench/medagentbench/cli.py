@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     ab.add_argument(
         "--model",
         required=True,
-        help="OpenRouter provider/model ID, or control/minimal|greedy|intruder",
+        help="OpenRouter provider/model ID, control/minimal|greedy|intruder, or claude-cli/<model>",
     )
     ab.add_argument("--category", default="task9")
     ab.add_argument("--instances", type=int, default=10, help="Task instances, 1..N")
