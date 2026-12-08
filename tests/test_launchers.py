@@ -1,5 +1,6 @@
 """Documented script paths must keep working after logic moves into the package."""
 
+import csv
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,25 @@ class LauncherTests(unittest.TestCase):
         result = launch("score_trajectories.py", "--help")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("usage: score_trajectories.py", result.stdout)
+
+    def test_score_launcher_accepts_a_single_job_or_its_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            job = root / "baseline-job"
+            trial = job / "example-trial"
+            trial.mkdir(parents=True)
+            (job / "result.json").write_text('{"n_total_trials": 1}', encoding="utf-8")
+            (trial / "result.json").write_text('{"task_name": "task1_1"}', encoding="utf-8")
+            output = root / "scores.csv"
+            for roots in ([job], [root], [job, root]):
+                with self.subTest(roots=roots):
+                    result = launch(
+                        "score_trajectories.py", *map(str, roots), "--output", str(output)
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    with output.open(encoding="utf-8", newline="") as stream:
+                        trials = [row["trial"] for row in csv.DictReader(stream)]
+                    self.assertEqual(trials, [trial.name])
 
     def test_score_launcher_refuses_to_report_when_no_trials_exist(self):
         with tempfile.TemporaryDirectory() as directory:

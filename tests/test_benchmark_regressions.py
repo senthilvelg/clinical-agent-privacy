@@ -94,6 +94,7 @@ class BenchmarkRegressionTests(unittest.TestCase):
         self.trial(session / "trial-0002/job/trial")
         rows = score_jobs([self.root])
         self.assertEqual(len(rows), 3)
+        self.assertEqual(score_jobs([session / "trial-0002/job", self.root]), rows)
         stats = summarize(rows)["baseline"]
         self.assertEqual(
             (stats["trials"], stats["missing"], stats["errored"], stats["reward_sum"]), (3, 1, 1, 1)

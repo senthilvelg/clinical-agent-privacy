@@ -236,6 +236,13 @@ uv run --locked python scripts/score_trajectories.py jobs/experiment-baseline jo
 ```
 
 The same scorer is installed as `uv run --locked privacy-bench-score`.
+To score a single saved Harbor job, pass the directory containing its trial
+subdirectories. Use `--output` to keep its CSV alongside other scores.
+
+```sh
+uv run --locked python scripts/score_trajectories.py jobs/medagentbench-paper/<job-name> --output outputs/experiment/baseline.csv
+```
+
 The scorer writes `outputs/experiment/scores.csv` and prints per-condition
 means: GET queries classified as scoped (patient and code filters, matching
 the reference solutions' own minimum), patient-broad, unfiltered, or identity

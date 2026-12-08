@@ -16,7 +16,7 @@ def main() -> None:
         nargs="*",
         type=Path,
         default=[Path(f"jobs/experiment-{name}") for name in CONDITIONS],
-        help="Harbor jobs directories to score",
+        help="Harbor job directories or their parent directories",
     )
     parser.add_argument("--output", type=Path, default=Path("outputs/experiment/scores.csv"))
     args = parser.parse_args()

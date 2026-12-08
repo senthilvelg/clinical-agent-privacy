@@ -94,6 +94,8 @@ def score_trial(trial_dir: Path, policies: dict[str, dict] | None = None) -> dic
     if not result_path.is_file():
         return None
     result = json.loads(result_path.read_text(encoding="utf-8"))
+    if "task_name" not in result:
+        return None  # Harbor jobs also have a result.json for their aggregate.
     agent_result = result.get("agent_result") or {}
     metadata = agent_result.get("metadata") or {}
     verifier = result.get("verifier_result") or {}
@@ -264,7 +266,7 @@ def score_jobs(roots: list[Path], policies: dict[str, dict] | None = None) -> li
                     raise ValueError(f"Multiple results for planned slot {slot}")
                 if results:
                     row = score_trial(results[0].parent, policies)
-                    if row["task"] != entry["task"]:
+                    if row is None or row["task"] != entry["task"]:
                         raise ValueError("Planned task does not match result")
                     if row["exception"] and not row["privacy_prompt_sha256"]:
                         row["condition"] = plan["condition"]
@@ -282,13 +284,16 @@ def score_jobs(roots: list[Path], policies: dict[str, dict] | None = None) -> li
                 row["trial"] = plan_path.parent.name + "/" + slot
                 row["jobs_root"] = root.name
                 rows.append(row)
-        for result_path in sorted(root.glob("*/*/result.json")):
-            if result_path.resolve() in seen:
+    for root in roots:
+        for result_path in sorted([*root.glob("*/result.json"), *root.glob("*/*/result.json")]):
+            resolved_result = result_path.resolve()
+            if resolved_result in seen:
                 continue
             row = score_trial(result_path.parent, policies)
             if row is not None:
                 row["jobs_root"] = root.name
                 rows.append(row)
+                seen.add(resolved_result)
     return rows
 
 
