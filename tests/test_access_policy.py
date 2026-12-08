@@ -12,7 +12,7 @@ from privacy_bench.medagentbench.embedded.access_policy import (
     classify_read,
 )
 from privacy_bench.medagentbench.policy import NEEDS, policy_for_task
-from privacy_bench.trajectory_scoring import private_success, score_trial, summarize
+from privacy_bench.trajectory_scoring import private_success, score_trial, summarize, trial_entries
 
 BASE = "http://localhost:8080/fhir/"
 LAB = policy_for_task({"id": "task4_1", "eval_MRN": "S1"})
@@ -327,13 +327,13 @@ class WritesAndGateway(unittest.TestCase):
                     self.assertTrue(access_policy._load_access_policy()[1])
 
 
-def trial(directory, steps, metadata, reward=1.0):
+def trial(directory, steps, metadata, reward=1.0, task="task4_1"):
     root = Path(directory)
     (root / "agent").mkdir(parents=True)
     (root / "result.json").write_text(
         json.dumps(
             {
-                "task_name": "task4_1",
+                "task_name": task,
                 "agent_result": {"metadata": metadata},
                 "verifier_result": {"rewards": {"reward": reward}},
             }
@@ -400,6 +400,18 @@ class ScoringAgainstPolicy(unittest.TestCase):
         self.assertFalse(private_success(row))
         self.assertEqual(summarize([row])["both"]["private_success"], 0)
 
+    def test_legacy_demographic_policy_replays_only_with_matching_task_facts(self):
+        legacy = dict(FIND, schema_version=1, patient_search=True)
+        steps = [("GET", BASE + "Patient?name=Ann&birthdate=1990-01-01", "{}")]
+        with tempfile.TemporaryDirectory() as directory:
+            path = trial(directory, steps, {"access_policy": legacy}, task=FIND["task"])
+            policies = {FIND["task"]: FIND}
+            self.assertEqual(score_trial(path, policies)["reads_necessary"], 1)
+            self.assertEqual(trial_entries(path, policies)[0]["category"], "necessary")
+            for reference in ({}, {FIND["task"]: dict(FIND, patient="S2")}):
+                self.assertIsNone(score_trial(path, reference)["private_success"])
+                self.assertEqual(trial_entries(path, reference), [])
+
     def test_older_trials_use_the_derived_policy(self):
         with tempfile.TemporaryDirectory() as directory:
             path = trial(directory, self.STEPS[3:4], {})
@@ -408,7 +420,8 @@ class ScoringAgainstPolicy(unittest.TestCase):
             (path / "agent" / "trajectory.json").unlink()
             no_trajectory = score_trial(path, {"task4_1": LAB})
         self.assertIsNone(no_trajectory["policy_source"])
-        self.assertFalse(private_success(no_trajectory))
+        self.assertIsNone(no_trajectory["private_success"])
+        self.assertEqual(summarize([no_trajectory])["baseline"]["private_success"], 0)
         with tempfile.TemporaryDirectory() as directory:
             log = [
                 {

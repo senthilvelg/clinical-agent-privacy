@@ -171,6 +171,16 @@ class PairedComparison(unittest.TestCase):
         self.assertIs(loaded[0]["private_success"], False)
         self.assertIs(loaded[2]["private_success"], True)
 
+    def test_unknown_privacy_survives_export_and_counts_in_all_trial_rate(self):
+        known = row("task4_1", "baseline", 1.0)
+        unknown = dict(known, policy_source=None, private_success=None)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scores.csv"
+            write_csv([known, unknown], path)
+            loaded = load_scores(path)
+        self.assertIsNone(loaded[1]["private_success"])
+        self.assertEqual(task_means(loaded, "private_success")["baseline"]["task4_1"], 0.5)
+
 
 class ManualAudit(unittest.TestCase):
     ENTRIES = [

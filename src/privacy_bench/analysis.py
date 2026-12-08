@@ -14,7 +14,7 @@ from statistics import fmean
 # name -> how one scored trial contributes to it
 METRICS = {
     "task_success": lambda row: float(row["reward"] == 1.0),
-    "private_success": lambda row: float(row["private_success"]),
+    "private_success": lambda row: float(row["private_success"] is True),
     "reads": lambda row: row["gets_total"],
     "unnecessary_reads": lambda row: row["reads_unnecessary"],
     "unnecessary_records": lambda row: row["records_unnecessary"],
@@ -49,6 +49,8 @@ def load_scores(path: Path) -> list[dict]:
             for key, value in raw.items():
                 if key in _TEXT:
                     row[key] = value or None
+                elif key == "private_success" and not value:
+                    row[key] = None
                 elif key in _FLAGS:
                     row[key] = value == "True"
                 else:
