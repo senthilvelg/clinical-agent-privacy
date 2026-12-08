@@ -10,11 +10,12 @@ still a row in the results instead of a silent gap in the denominator.
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from uuid import uuid4
 
 from .pins import ROOT, TASKS
-from .runner import run
+from .runner import LAUNCH_LOG, run
 from .tasks import prepare
 
 
@@ -117,7 +118,13 @@ def _launch_pending(plans: dict, conditions: tuple) -> int:
             except (subprocess.CalledProcessError, SystemExit, OSError) as error:
                 entry["status"] = "launch_error"
                 entry["reason"] = launch_failure(error)
-                print(f"{condition} {entry['slot']} {entry['task']}: {entry['reason']}")
+                # Say why on the spot; Harbor's own output is in the slot's launch log.
+                print(
+                    f"LAUNCH FAILED {condition} {entry['slot']} {entry['task']}: "
+                    f"{entry['reason']} ({type(error).__name__}: {error}). "
+                    f"See {slot / LAUNCH_LOG} if Harbor started.",
+                    file=sys.stderr,
+                )
                 failures += 1
             finally:
                 save_experiment_plan(directory, plan)

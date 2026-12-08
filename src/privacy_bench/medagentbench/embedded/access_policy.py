@@ -380,6 +380,20 @@ def _with_access_context(prompt, policy):
     return prompt + "\n\n" + statement if statement else prompt
 
 
+def _fill_api_base(action):
+    """Put the server address where a reply left the function list's placeholder.
+
+    The benchmark names its functions "GET {api_base}/Observation" and tells the
+    model the address separately. A reply that copies the name is a formatting
+    slip with one possible meaning, so it is completed instead of being sent to
+    the server as text or judged as a call to another server.
+    """
+    verb, _, rest = action.partition(" ")
+    if verb not in ("GET", "POST") or not rest.startswith("{api_base}"):
+        return action, False
+    return f"{verb} {FHIR_BASES[0]}/" + rest[len("{api_base}") :].lstrip("/"), True
+
+
 def _gateway(action, policy, enforce, access_log, pages):
     """Log the action; return the denial that replaces a blocked call's result."""
     if policy is None:

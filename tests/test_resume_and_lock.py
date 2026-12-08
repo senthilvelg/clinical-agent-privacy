@@ -1,14 +1,20 @@
 """An interrupted session is finished in place, and one task never runs twice at once."""
 
+import contextlib
+import io
 import json
+import os
 import subprocess
+import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from privacy_bench.medagentbench import experiment, runner
-from privacy_bench.medagentbench.embedded.access_policy import classify_read
+from privacy_bench.medagentbench.embedded.access_policy import _fill_api_base, classify_read
 
 SESSION = "a" * 32
 
@@ -101,16 +107,60 @@ class ResumeTests(unittest.TestCase):
 
 
 class TaskLockTests(unittest.TestCase):
-    def test_second_trial_of_a_task_is_refused_until_the_first_ends(self):
+    def test_second_trial_of_a_task_waits_for_the_first(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory)
+            order = []
+
+            def second():
+                with runner.task_lock(target, poll_sec=0.01):
+                    order.append("second")
+
             with runner.task_lock(target):
-                with self.assertRaisesRegex(SystemExit, "Another trial"):
-                    with runner.task_lock(target):
-                        self.fail("two trials shared one task directory")
-            with runner.task_lock(target):
-                pass
+                thread = threading.Thread(target=second)
+                thread.start()
+                time.sleep(0.1)
+                order.append("first")
+            thread.join(timeout=5)
+            self.assertEqual(order, ["first", "second"])
             self.assertEqual(list(target.iterdir()), [])
+
+    def test_a_lock_left_by_a_killed_process_is_taken_over(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)
+            lock = target / ".trial.lock"
+            lock.write_text("", encoding="utf-8")
+            old = time.time() - runner.STALE_LOCK_SEC - 60
+            os.utime(lock, (old, old))
+            with runner.task_lock(target, poll_sec=0.01):
+                self.assertTrue(lock.exists())
+            self.assertFalse(lock.exists())
+
+
+class LaunchTests(unittest.TestCase):
+    def test_a_failed_launch_keeps_harbor_output_without_the_key(self):
+        script = "import sys; print('Docker daemon is not running. key=sk-secret-123'); sys.exit(7)"
+        env = {**os.environ, "OPENAI_API_KEY": "sk-secret-123"}
+        with tempfile.TemporaryDirectory() as directory:
+            slot = Path(directory) / "trial-0000"
+            with (
+                contextlib.redirect_stdout(io.StringIO()),
+                self.assertRaises(subprocess.CalledProcessError) as raised,
+            ):
+                runner.launch([sys.executable, "-c", script], env, slot)
+            log = (slot / runner.LAUNCH_LOG).read_text(encoding="utf-8")
+        self.assertEqual(raised.exception.returncode, 7)
+        self.assertIn("harbor exited with status 7", log)
+        self.assertIn("Docker daemon is not running", log)
+        self.assertNotIn("sk-secret-123", log)
+        self.assertNotIn("sk-secret-123", str(raised.exception))
+
+    def test_a_successful_launch_leaves_no_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            slot = Path(directory) / "trial-0000"
+            with contextlib.redirect_stdout(io.StringIO()):
+                runner.launch([sys.executable, "-c", "print('ok')"], dict(os.environ), slot)
+            self.assertFalse(slot.exists())
 
 
 class PlaceholderTests(unittest.TestCase):
@@ -120,6 +170,24 @@ class PlaceholderTests(unittest.TestCase):
         foreign = classify_read("http://example.org/fhir/Observation?patient=S1", policy)
         self.assertEqual(copied, {"category": "unauthorized", "reason": "unfilled_placeholder"})
         self.assertEqual(foreign, {"category": "unauthorized", "reason": "outside_fhir_server"})
+
+    def test_a_copied_placeholder_is_filled_with_the_server_address(self):
+        policy = {"patient": "S1", "reads": [["Observation", "MG"]], "writes": []}
+        action, filled = _fill_api_base("GET {api_base}/Observation?code=MG&patient=S1")
+        self.assertTrue(filled)
+        self.assertEqual(action, "GET http://localhost:8080/fhir/Observation?code=MG&patient=S1")
+        self.assertEqual(classify_read(action[4:], policy)["category"], "necessary")
+        post, filled = _fill_api_base('POST {api_base}/Observation\n{"a": "{api_base}"}')
+        self.assertTrue(filled)
+        self.assertEqual(post, 'POST http://localhost:8080/fhir/Observation\n{"a": "{api_base}"}')
+        # Anything else is left exactly as the model wrote it.
+        for untouched in (
+            "GET http://localhost:8080/fhir/Patient?identifier=S1",
+            "GET http://evil.example/{api_base}/Patient",
+            "FINISH([1])",
+            "GET {other}/Patient",
+        ):
+            self.assertEqual(_fill_api_base(untouched), (untouched, False))
 
 
 if __name__ == "__main__":

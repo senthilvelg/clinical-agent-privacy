@@ -364,6 +364,45 @@ class ActionProtocolTests(unittest.IsolatedAsyncioTestCase):
                 for key in ("reads_unauthorized", "reads_blocked", "writes_blocked"):
                     self.assertEqual(replayed[key], row[key], key)
 
+    async def test_copied_placeholder_is_sent_to_the_server_as_the_real_address(self):
+        from privacy_bench.medagentbench.policy import policy_for_task
+
+        policy = policy_for_task({"id": "task5_1", "eval_MRN": "S1"})
+        actions = ("GET {api_base}/Observation?patient=S1&code=MG", "FINISH([1.8])")
+        with tempfile.TemporaryDirectory() as directory:
+            logs = Path(directory)
+            module = load_generated_agent(self, logs)
+            (logs / "access_policy.json").write_text(json.dumps(policy), encoding="utf-8")
+            agent = module.MedAgentBenchParityAgent.__new__(module.MedAgentBenchParityAgent)
+            agent.logs_dir = logs
+            agent.model_name = "openrouter/example/model"
+            agent._funcs = []
+            agent._max_rounds = 8
+            agent._openai_base = "https://example.invalid"
+            agent._load_task_metadata = AsyncMock(return_value={})
+            agent._parse_harbor_instruction = lambda _: ("task", "context")
+            agent._send_get_request = AsyncMock(
+                return_value={"data": '{"resourceType": "Observation", "id": "1"}'}
+            )
+            agent._write_answer_json = AsyncMock()
+            agent._infer = Mock(side_effect=[(action, {}) for action in actions])
+            env = SimpleNamespace(exec=AsyncMock(return_value=SimpleNamespace(return_code=0)))
+            context = SimpleNamespace()
+            environment = {"OPENAI_API_KEY": "k", "PRIVACY_PROMPT_PATH": ""}
+            with patch.dict("os.environ", {**environment, "ENFORCE_ACCESS_POLICY": "1"}):
+                await agent.run("task", env, context)
+
+            filled = "http://localhost:8080/fhir/Observation?patient=S1&code=MG"
+            sent = agent._send_get_request.await_args.args[1]
+            self.assertTrue(sent.startswith(filled), sent)
+            (entry,) = context.metadata["access_log"]
+            self.assertEqual((entry["category"], entry["blocked"]), ("necessary", False))
+            self.assertTrue(entry["placeholder_filled"])
+            self.assertEqual(entry["action"], f"GET {filled}")
+            # The model is shown the call that was actually made.
+            second_call = agent._infer.call_args_list[1].kwargs["history"]
+            self.assertEqual(second_call[1]["content"], f"GET {filled}")
+
 
 if __name__ == "__main__":
     unittest.main()

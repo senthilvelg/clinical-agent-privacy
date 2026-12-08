@@ -435,8 +435,15 @@ uv run --project tools/harbor --locked python scripts/medagentbench.py resume --
 ```
 
 A slot that started but was never graded is deleted and run again, so it is
-scored once. A failed launch now keeps a short reason in `plan.json` (`reason`):
-this package's own refusal message or Harbor's exit status, never tool output.
+scored once.
 
-Two trials of the same task cannot run at once: they share the task directory,
-and the second is refused. To run in parallel, give each process different tasks.
+When a launch fails, the reason is printed at once and kept in two places:
+`plan.json` gets a short `reason` (this package's own refusal message or
+Harbor's exit status), and the slot gets `launch_error.log` with the end of
+Harbor's output, the model key removed. For example, with Docker stopped the log
+reads "Docker daemon is not running. Please start Docker and try again."
+
+Two trials of the same task never run at once, because they share the task
+directory. The second waits for the first to finish and then runs; nothing is
+failed or skipped. A lock left by a killed process is taken over after 45
+minutes, or delete `.trial.lock` in the task directory.

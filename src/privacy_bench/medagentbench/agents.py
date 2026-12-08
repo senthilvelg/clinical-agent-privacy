@@ -112,7 +112,13 @@ SINGLE_ACTION_CHECK_THEN_DISPATCH = (
                 continue
 
             final_status = "task_limit_reached"
+            cleaned, placeholder_filled = _fill_api_base(cleaned)
+            if placeholder_filled:
+                transcript[-1]["content"] = llm_history[-1]["content"] = cleaned
+            logged = len(access_log)
             denial = _gateway(cleaned, access_policy, enforce_policy, access_log, result_pages)
+            if placeholder_filled and len(access_log) > logged:
+                access_log[-1]["placeholder_filled"] = True
             if denial:
                 transcript.append({"role": "user", "content": denial})
                 llm_history.append({"role": "user", "content": denial})

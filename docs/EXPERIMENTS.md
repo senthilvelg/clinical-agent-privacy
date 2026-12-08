@@ -379,3 +379,16 @@ Two harness faults were found and fixed during the run:
 - One re-run trial ran beside another trial of the same task and picked up its
   context. The scorer refused the mismatch, and the trial was run again alone.
   Trials of one task must not run at the same time: they share a task directory.
+
+Changes made after these runs (2026-12-08), so later runs differ in two ways:
+
+- A reply that copies the function list's name literally, such as
+  `GET {api_base}/Observation?...`, is completed with the server address before
+  it is classified and sent. The access-log entry carries
+  `placeholder_filled`. In the runs above such a call was classified as
+  unauthorized and, under enforcement, answered with a policy denial; without
+  enforcement it went to the server as text and failed. Either way the model
+  lost a round to a formatting slip, and the denial told it something false.
+  The upstream agent does not do this, so success on such trials is no longer
+  comparable with the upstream agent's.
+- Trials of one task now wait for each other instead of running together.

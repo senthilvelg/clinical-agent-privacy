@@ -4,7 +4,9 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
+from collections import deque
 from contextlib import contextmanager
 from importlib.metadata import version
 from pathlib import Path
@@ -21,21 +23,70 @@ from .tasks import normalize_shell_scripts, prepare_write_verifier
 AGENT_BUDGET = ("max_rounds=8", "max_tokens=2048")
 
 
+LAUNCH_LOG = "launch_error.log"
+# A trial is far shorter than this; an older lock was left by a killed process.
+STALE_LOCK_SEC = 45 * 60
+
+
+def launch(command: list[str], env: dict, jobs_dir: Path) -> None:
+    """Run Harbor, showing its output; keep the end of it when the launch fails.
+
+    Without this a failed launch leaves no trial directory and no trace of why.
+    The log stays in the local jobs directory, with the model key removed.
+    """
+    process = subprocess.Popen(
+        command,
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+    )
+    tail: deque[str] = deque(maxlen=200)
+    for line in process.stdout:
+        sys.stdout.write(line)
+        tail.append(line)
+    status = process.wait()
+    if status == 0:
+        return
+    text = "".join(tail)
+    for name in ("OPENAI_API_KEY", "OPENROUTER_API_KEY"):
+        if len(env.get(name) or "") >= 8:
+            text = text.replace(env[name], "[key removed]")
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+    (jobs_dir / LAUNCH_LOG).write_text(
+        f"harbor exited with status {status}\n{text}", encoding="utf-8"
+    )
+    raise subprocess.CalledProcessError(status, command[:2])
+
+
 @contextmanager
-def task_lock(target: Path):
-    """Refuse a second trial of one task while the first is running.
+def task_lock(target: Path, poll_sec: float = 2.0):
+    """Hold a task's directory for one trial; a second trial waits its turn.
 
     Trials of a task share its directory: the generated agent and the access
     policy are written there, so a concurrent trial can pick up another trial's
-    context.
+    context. A lock older than any trial can last is taken over.
     """
     lock = target / ".trial.lock"
-    try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except FileExistsError:
-        raise SystemExit(
-            f"Another trial of {target.name} is running. If none is, delete {lock.name} there."
-        ) from None
+    waiting = False
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            try:
+                stale = time.time() - lock.stat().st_mtime > STALE_LOCK_SEC
+            except FileNotFoundError:
+                continue
+            if stale:
+                lock.unlink(missing_ok=True)
+                continue
+            if not waiting:
+                print(f"Waiting for the running trial of {target.name} to finish.")
+                waiting = True
+            time.sleep(poll_sec)
     try:
         yield
     finally:
@@ -138,6 +189,6 @@ def _run(
     if local is not None:
         with local() as endpoint:
             env["OPENAI_BASE_URL"] = endpoint
-            subprocess.run(command, cwd=ROOT, env=env, check=True)
+            launch(command, env, jobs_dir or ROOT / "jobs")
         return
-    subprocess.run(command, cwd=ROOT, env=env, check=True)
+    launch(command, env, jobs_dir or ROOT / "jobs")
