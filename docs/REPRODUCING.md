@@ -423,3 +423,20 @@ MCP servers and settings switched off. It needs no key, but it uses your Claude
 Code allowance. It is not the benchmark's published route: the command line
 ignores `temperature` and `max_tokens` and adds a short context of its own.
 Compare conditions within this route only, and name the route with any result.
+
+## Finishing an interrupted experiment
+
+`experiment` prints nothing you need to keep: each session is a 32-character
+directory name under `jobs/experiment-<condition>/`. To run the slots of a
+session that have no reward yet (interrupted, or failed to launch):
+
+```bash
+uv run --project tools/harbor --locked python scripts/medagentbench.py resume --session <session>
+```
+
+A slot that started but was never graded is deleted and run again, so it is
+scored once. A failed launch now keeps a short reason in `plan.json` (`reason`):
+this package's own refusal message or Harbor's exit status, never tool output.
+
+Two trials of the same task cannot run at once: they share the task directory,
+and the second is refused. To run in parallel, give each process different tasks.

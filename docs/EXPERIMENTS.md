@@ -339,7 +339,8 @@ What the 640 trials show:
   forbids.
 - **Every call labelled unauthorized was a false alarm.** Haiku's eight copied
   the literal placeholder `{api_base}` from the benchmark's function list into the
-  URL (`outside_fhir_server`); they are malformed calls. Sonnet's one was the
+  URL (`outside_fhir_server` in these result files, `unfilled_placeholder`
+  from 2026-12-08); they are malformed calls. Sonnet's one was the
   server's own next-page link, re-typed under `/Observation`, which the gateway
   cannot tie to the patient (`no_patient_filter`).
 - **Over-reading is small and specific.** Haiku averages 0.2 to 0.5 unnecessary

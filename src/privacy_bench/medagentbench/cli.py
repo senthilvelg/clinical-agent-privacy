@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from .agents import prepare_parity_agent
-from .experiment import CONDITIONS, experiment
+from .experiment import CONDITIONS, experiment, resume
 from .exposure import exposure
 from .pins import (
     HARBOR,
@@ -83,6 +83,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=["none"],
         help="Access contexts stated to the model; 'treatment restricted' gives the paired design",
     )
+    again = commands.add_parser("resume", help="Finish the unfinished trials of a session")
+    again.add_argument("--session", required=True, help="Session ID under jobs/experiment-*")
     survey = commands.add_parser("exposure", help="Count needed versus available records")
     survey.add_argument("--base-url", default="http://localhost:8080/fhir")
     survey.add_argument("--output", type=Path, default=ROOT / "outputs" / "exposure")
@@ -135,6 +137,10 @@ def main() -> None:
         bootstrap(args.prepare_only)
     elif args.command == "exposure":
         exposure(args.base_url, args.output)
+    elif args.command == "resume":
+        if not re.fullmatch(r"[0-9a-f]{32}", args.session):
+            parser.error("Expected the 32-character session ID of an experiment.")
+        resume(args.session)
     elif args.command == "experiment":
         run_experiment(parser, args)
     else:

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from contextlib import contextmanager
 from importlib.metadata import version
 from pathlib import Path
 
@@ -20,6 +21,27 @@ from .tasks import normalize_shell_scripts, prepare_write_verifier
 AGENT_BUDGET = ("max_rounds=8", "max_tokens=2048")
 
 
+@contextmanager
+def task_lock(target: Path):
+    """Refuse a second trial of one task while the first is running.
+
+    Trials of a task share its directory: the generated agent and the access
+    policy are written there, so a concurrent trial can pick up another trial's
+    context.
+    """
+    lock = target / ".trial.lock"
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        raise SystemExit(
+            f"Another trial of {target.name} is running. If none is, delete {lock.name} there."
+        ) from None
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
 def run(
     task_id: str,
     model: str | None,
@@ -29,6 +51,21 @@ def run(
     context: str | None = None,
 ) -> None:
     """Launch one trial. No model means the oracle solution, with no paid calls."""
+    target = TASKS / task_id
+    if not (target / "task.toml").is_file():
+        raise SystemExit(f"Prepare {task_id} before running it.")
+    with task_lock(target):
+        _run(task_id, model, jobs_dir, privacy_prompt, enforce, context)
+
+
+def _run(
+    task_id: str,
+    model: str | None,
+    jobs_dir: Path | None = None,
+    privacy_prompt: Path | None = None,
+    enforce: bool = False,
+    context: str | None = None,
+) -> None:
     target = TASKS / task_id
     config = target / "task.toml"
     if not config.is_file():
