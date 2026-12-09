@@ -23,7 +23,7 @@ from .pins import (
 from .policy import CONTEXTS
 from .runner import run, view
 from .sources import check_revision, doctor, fetch_source
-from .study import estimate, is_paid, load_study, run_study
+from .study import estimate, is_paid, list_sessions, load_study, run_study
 from .tasks import prepare
 
 MODEL_ID = r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.:-]+"
@@ -109,6 +109,9 @@ def build_parser() -> argparse.ArgumentParser:
     whole.add_argument(
         "--estimate", action="store_true", help="Report progress and cost; run nothing"
     )
+    whole.add_argument(
+        "--name", help="A name for this run, shown by `sessions`; continues the run of that name"
+    )
     whole.add_argument("--session", help="Continue this session when several match")
     whole.add_argument("--new", action="store_true", help="Start another session of the study")
     for command in (ab, again, whole):
@@ -147,6 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         help="Output limit per model reply for this session (benchmark trials use 2048)",
     )
+    commands.add_parser("sessions", help="List study runs: name, model, progress, session ID")
     viewer = commands.add_parser("view", help="Open Harbor's viewer on saved runs")
     viewer.add_argument(
         "folder", nargs="?", type=Path, default=Path("jobs"), help="default: %(default)s"
@@ -196,7 +200,7 @@ def run_study_command(parser: argparse.ArgumentParser, args: argparse.Namespace)
         parser.error("Expected the 32-character session ID of an experiment.")
     study = load_study(args.config)
     if args.estimate:
-        estimate(study, args.model, args.trials, args.session)
+        estimate(study, args.model, args.trials, args.session, args.name)
         return
     if is_paid(args.model) and args.budget is None:
         parser.error("A paid model needs --budget, the total USD you approve for this session.")
@@ -208,6 +212,7 @@ def run_study_command(parser: argparse.ArgumentParser, args: argparse.Namespace)
         concurrency=args.concurrency,
         session=args.session,
         new=args.new,
+        name=args.name,
     )
 
 
@@ -259,6 +264,8 @@ def main() -> None:
         print(f"Prepared {PARITY_AGENT}")
     elif args.command == "bootstrap":
         bootstrap(args.prepare_only)
+    elif args.command == "sessions":
+        list_sessions()
     elif args.command == "view":
         raise SystemExit(view(args.folder, args.port))
     elif args.command == "exposure":

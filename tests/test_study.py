@@ -167,10 +167,51 @@ class StudyRunTests(unittest.TestCase):
         )
         self.assertEqual(study.find_session(SMALL, "control/minimal"), first)
         study.run_study(SMALL, "control/minimal", new=True)
-        with self.assertRaisesRegex(SystemExit, "Pass --session"):
+        with self.assertRaisesRegex(SystemExit, "Pass --name or --session"):
             study.run_study(SMALL, "control/minimal")
         study.run_study(SMALL, "control/minimal", session=first)
         self.assertEqual(self.scored[-1], first)
+
+    def test_a_run_name_labels_a_session_and_finds_it_again(self):
+        study.run_study(SMALL, "control/minimal", name="first-try")
+        (session,) = (path.name for path in (self.root / "outputs" / "experiment").iterdir())
+        self.assertEqual(study.run_name(session), "first-try")
+        self.assertEqual(study.named_session("first-try"), session)
+        # The same name continues that run and launches nothing new.
+        study.run_study(SMALL, "control/minimal", name="first-try")
+        self.assertEqual(len(self.launched), 4)
+        self.assertEqual(self.scored, [session, session])
+        # The name belongs to one model's run.
+        with self.assertRaisesRegex(SystemExit, "not a run of this study with m/x"):
+            study.run_study(SMALL, "m/x", budget=5, name="first-try", usage=self.usage)
+
+    def test_a_mistyped_name_does_not_start_a_second_run(self):
+        study.run_study(SMALL, "control/minimal", name="first-try")
+        with self.assertRaisesRegex(SystemExit, "No run is named frist-try"):
+            study.run_study(SMALL, "control/minimal", name="frist-try")
+        with self.assertRaisesRegex(SystemExit, "already exists"):
+            study.run_study(SMALL, "control/minimal", name="first-try", new=True)
+        with self.assertRaisesRegex(SystemExit, "A run name is"):
+            study.run_study(SMALL, "control/minimal", name="has space")
+        self.assertEqual(len(self.launched), 4)
+        study.run_study(SMALL, "control/minimal", name="second", new=True)
+        self.assertEqual(len(self.launched), 8)
+        with self.assertRaisesRegex(SystemExit, r"Pass --name or --session .*\(first-try\)"):
+            study.run_study(SMALL, "control/minimal")
+        study.run_study(SMALL, "control/minimal", name="second")
+        self.assertEqual(self.scored[-1], study.named_session("second"))
+
+    def test_sessions_lists_name_model_and_progress(self):
+        study.list_sessions()
+        self.assertIn("No study sessions", sys.stdout.getvalue())
+        study.run_study(SMALL, "control/minimal", name="first-try")
+        experiment.new_session("m/x", SMALL.conditions, list(SMALL.tasks), 1, SMALL.contexts)
+        study.list_sessions()
+        lines = sys.stdout.getvalue().splitlines()
+        named = next(line for line in lines if line.startswith("first-try"))
+        self.assertRegex(named, r"control/minimal .* 4/4 +baseline\+privacy +[0-9a-f]{32}$")
+        unnamed = next(line for line in lines if " m/x " in line)
+        self.assertRegex(unnamed, r"^- .* 0/4 ")
 
     def test_a_session_that_is_already_running_is_refused(self):
         study.run_study(SMALL, "control/minimal")

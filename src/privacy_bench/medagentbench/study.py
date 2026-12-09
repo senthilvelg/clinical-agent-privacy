@@ -20,6 +20,7 @@ import urllib.request
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from threading import Lock
 
@@ -34,6 +35,10 @@ from .policy import CONTEXTS, load_policies
 # (checked 2026-12-08): `data.usage` is the credit the key has used, in USD.
 USAGE_URL = "https://openrouter.ai/api/v1/key"
 LEDGER = "spend.json"
+# The name a person gave a run. It is a label beside the results; the session
+# ID stays the folder name, so naming a run never moves or re-plans anything.
+RUN_FILE = "run.json"
+RUN_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 
 
 @dataclass(frozen=True)
@@ -93,14 +98,25 @@ def _repeats(study: Study, plan: dict) -> int | None:
     return repeats.pop()
 
 
-def find_session(study: Study, model: str, session: str | None = None) -> str | None:
-    """The session this study already has for this model, if there is exactly one."""
+def matching_sessions(study: Study, model: str) -> list[str]:
+    """Every session under jobs/ that is a run of this study with this model."""
     found: dict[str, set[str]] = {}
     for path in sorted((experiment.ROOT / "jobs").glob("experiment-*/*/plan.json")):
         plan = json.loads(path.read_text(encoding="utf-8"))
         if plan.get("model") == model and _repeats(study, plan):
             found.setdefault(path.parent.name, set()).add(plan["condition"])
-    matches = [name for name, conditions in found.items() if conditions == set(study.conditions)]
+    return [name for name, conditions in found.items() if conditions == set(study.conditions)]
+
+
+def _labels(sessions: list[str]) -> str:
+    return ", ".join(
+        f"{session} ({run_name(session)})" if run_name(session) else session for session in sessions
+    )
+
+
+def find_session(study: Study, model: str, session: str | None = None) -> str | None:
+    """The session this study already has for this model, if there is exactly one."""
+    matches = matching_sessions(study, model)
     if session is not None:
         if session not in matches:
             raise SystemExit(f"Session {session} is not a run of this study with {model}.")
@@ -108,9 +124,55 @@ def find_session(study: Study, model: str, session: str | None = None) -> str | 
     if len(matches) > 1:
         raise SystemExit(
             f"{len(matches)} sessions of this study exist for {model}. "
-            "Pass --session with one of: " + ", ".join(matches)
+            "Pass --name or --session with one of: " + _labels(matches)
         )
     return matches[0] if matches else None
+
+
+def run_name(session: str) -> str | None:
+    """The name given to a session, if it has one."""
+    path = output_directory(session) / RUN_FILE
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("name")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def named_session(name: str) -> str | None:
+    """The session carrying this run name, if any."""
+    root = experiment.ROOT / "outputs" / "experiment"
+    for path in sorted(root.glob(f"*/{RUN_FILE}")):
+        if run_name(path.parent.name) == name:
+            return path.parent.name
+    return None
+
+
+def resolve_session(
+    study: Study, model: str, session: str | None, name: str | None, new: bool
+) -> str | None:
+    """The session to continue, or None to start one. Never guesses between runs."""
+    if name is None:
+        return None if new else find_session(study, model, session)
+    if not re.fullmatch(RUN_NAME, name):
+        raise SystemExit("A run name is 1-64 letters, digits, dots, dashes or underscores.")
+    named = named_session(name)
+    if session is not None and named != session:
+        raise SystemExit(f"Session {session} is not named {name}.")
+    if new:
+        if named is not None:
+            raise SystemExit(f"A run named {name} already exists (session {named}).")
+        return None
+    if named is not None:
+        return find_session(study, model, named)
+    existing = matching_sessions(study, model)
+    if existing:
+        # A mistyped name must not quietly start, and pay for, a second run.
+        raise SystemExit(
+            f"No run is named {name}, and this study already has a session for {model}: "
+            f"{_labels(existing)}. Leave out --name to continue it, or add --new to start "
+            f"another run named {name}."
+        )
+    return None
 
 
 def extend_session(study: Study, plans: dict, trials: int) -> None:
@@ -232,8 +294,57 @@ def output_directory(session: str) -> Path:
     return experiment.ROOT / "outputs" / "experiment" / session
 
 
-def estimate(study: Study, model: str, trials: int | None, session: str | None = None) -> None:
+def list_sessions() -> None:
+    """Print every study session under jobs/: its name, model, progress and results."""
+    sessions: dict[str, list[Path]] = {}
+    for path in sorted((experiment.ROOT / "jobs").glob("experiment-*/*/plan.json")):
+        sessions.setdefault(path.parent.name, []).append(path)
+    if not sessions:
+        print("No study sessions under jobs/ yet.")
+        return
+    rows = []
+    for session, paths in sessions.items():
+        plans = experiment.session_plans(session)
+        if not plans:
+            continue
+        done, planned = progress(plans)
+        model = next(iter(plans.values()))[1].get("model", "?")
+        started = min(path.stat().st_mtime for path in paths)
+        rows.append(
+            (
+                started,
+                run_name(session) or "-",
+                model,
+                datetime.fromtimestamp(started).strftime("%Y-%m-%d %H:%M"),
+                f"{done}/{planned}",
+                "+".join(plans),
+                session,
+            )
+        )
+    header = ("NAME", "MODEL", "STARTED", "DONE", "CONDITIONS", "SESSION")
+    table = [header, *(row[1:] for row in sorted(rows))]
+    widths = [max(len(row[column]) for row in table) for column in range(len(header))]
+    for row in table:
+        print(
+            "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
+        )
+    print("\nResults of a session: outputs/experiment/<SESSION>/ (scores.csv, analysis.md)")
+
+
+def estimate(
+    study: Study,
+    model: str,
+    trials: int | None,
+    session: str | None = None,
+    name: str | None = None,
+) -> None:
     """Say what a run would launch and cost, from local records only."""
+    if name is not None:
+        named = named_session(name)
+        if named is None:
+            print(f"No run is named {name}.")
+            return
+        session = named
     session = find_session(study, model, session)
     if session is None:
         trials = trials or study.trials
@@ -283,22 +394,26 @@ def run_study(
     concurrency: int = 1,
     session: str | None = None,
     new: bool = False,
+    name: str | None = None,
     usage=key_usage,
 ) -> None:
     """Start or continue the study's session, stop at the cap, then score it."""
     if is_paid(model) and budget is None:
         raise SystemExit("A paid model needs --budget, the total USD you approve for this session.")
-    session = None if new else find_session(study, model, session)
-    if session is None:
+    session = resolve_session(study, model, session, name, new)
+    started = session is None
+    if started:
         trials = trials or study.trials
         session = experiment.new_session(
             model, study.conditions, list(study.tasks), trials, study.contexts
         )
-        print(f"Started session {session}.")
-    else:
-        print(f"Continuing session {session}.")
     output = output_directory(session)
     output.mkdir(parents=True, exist_ok=True)
+    if started and name is not None:
+        (output / RUN_FILE).write_text(json.dumps({"name": name}) + "\n", encoding="utf-8")
+    label = f"{session} ({run_name(session)})" if run_name(session) else session
+    print(f"{'Started' if started else 'Continuing'} session {label}.")
+    print(f"Results will be in {output}")
     with session_lock(output):
         plans = experiment.session_plans(session)
         if trials is not None:

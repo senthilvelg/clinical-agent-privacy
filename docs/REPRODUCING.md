@@ -100,7 +100,8 @@ launcher, `bash scripts/bench.sh <command> [options]`. It runs
 key from the shell or from an ignored `.env` file. The commands are `study`
 (a whole experiment from a config file), `interactive` (ask the agent
 questions), `experiment` and `resume` (the steps `study` chains), `run`,
-`oracle` and `prepare` (one task), `view` (Harbor's viewer on saved runs), and
+`oracle` and `prepare` (one task), `sessions` (list study runs), `view`
+(Harbor's viewer on saved runs), and
 `bootstrap`, `doctor` and `exposure`.
 `bash scripts/bench.sh --help` lists them and `bash scripts/bench.sh <command>
 --help` lists a command's options.
@@ -379,8 +380,16 @@ Other cases:
 
 - `--model claude-cli/haiku` or `--model control/minimal` runs the same design
   with no key and no cap. See the limits of those routes below.
+- `--name <name>` gives a new run a name of your choice (letters, digits, dots,
+  dashes, underscores), for example `--name luna-full`. Passing the same name
+  later continues that run. The name is a label saved in
+  `outputs/experiment/<session>/run.json`; folders are still named by session
+  ID. A name that matches no run is refused when the model already has a
+  session, so a typing mistake cannot start a second paid run.
+- `bash scripts/bench.sh sessions` lists every run with its name, model, start
+  time, finished and planned trials, and session ID.
 - `--new` starts a second session of the study for the same model. After that,
-  pass `--session <id>` to say which one to continue.
+  pass `--name <name>` or `--session <id>` to say which one to continue.
 - `--config <file>` runs another study file. Editing the committed file defines
   a different study, so an existing session no longer matches it.
 - `--config configs/medagentbench-probes.toml` runs the 15

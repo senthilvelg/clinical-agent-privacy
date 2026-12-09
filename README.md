@@ -137,7 +137,9 @@ required for a paid model, and the run pauses before it would pass it.
 
 The same command starts the run, continues it after an interruption, and
 finishes it after a pause. Finished trials are never run again. At the end it
-writes `scores.csv` and `analysis.md` to `outputs/experiment/<session>/`.
+writes `scores.csv` and `analysis.md` to `outputs/experiment/<session>/`, where
+`<session>` is an ID the command prints. Add `--name luna-full` to give a run a
+name of your own, and list your runs with `bash scripts/bench.sh sessions`.
 
 For a new model, start with `--trials 1` and a small budget, then run with
 `--estimate` to see the projected cost before the full run. To try the whole
@@ -194,6 +196,7 @@ folders are ignored by Git.
 | `interactive` | Opens a question-and-answer session with the agent |
 | `run`, `oracle`, `prepare` | Runs one task with a model, runs its reference solution, or generates it |
 | `experiment`, `resume` | The separate steps that `study` chains together |
+| `sessions` | Lists study runs with their name, model, progress and session ID |
 | `view` | Opens Harbor's viewer on saved runs |
 | `bootstrap`, `doctor` | Sets up the benchmark, checks Docker |
 | `exposure` | Counts the records each task needs against the records available |

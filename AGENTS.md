@@ -14,7 +14,7 @@ the project and its commands for people; do not duplicate it here.
   needs Docker, and on Windows runs only inside Ubuntu on WSL 2.
 - **Launcher.** Benchmark commands are `bash scripts/bench.sh <command>`
   (`study`, `interactive`, `run`, `oracle`, `prepare`, `experiment`, `resume`,
-  `view`, `bootstrap`, `doctor`, `exposure`). From a Windows shell, call it as
+  `sessions`, `view`, `bootstrap`, `doctor`, `exposure`). From a Windows shell, call it as
   `wsl -e bash -lc "cd /mnt/<drive>/<path> && bash scripts/bench.sh ..."`.
 - **Ignored folders.** `jobs/`, `outputs/`, `tmp/` and `data/external/` are not
   in Git. `data/external/` holds the pinned upstream checkouts and generated
