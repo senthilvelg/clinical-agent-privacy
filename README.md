@@ -1,10 +1,10 @@
 # Clinical Agent Privacy
 
-A framework for measuring how AI agents access patient data. It does not build
-a healthcare agent. It takes an agent and a benchmark of clinical tasks, and
-measures whether the agent finishes each task while reading only the records
-the task needs and the policy allows. It began as a research project for
-CS329Z.
+A framework for measuring how AI agents access patient data. It runs an
+existing agent on a benchmark of clinical tasks and measures whether the agent
+finishes each task while reading only the records the task needs and the policy
+allows. The agent is the thing being measured; this project does not provide a
+clinical agent of its own. It began as a research project for CS329Z.
 
 | | Supported now | Planned, not built |
 | --- | --- | --- |
@@ -67,9 +67,9 @@ calls a model.
 
 ## Set up MedAgentBench
 
-The benchmark runs in Docker. One script per platform installs what is missing,
-downloads the pinned benchmark, and runs two reference solutions to prove the
-setup works.
+The benchmark runs in Docker. Run the setup script for your platform. It
+installs what is missing, downloads the pinned benchmark, and runs two
+reference solutions to prove the setup works.
 
 **Windows** (Ubuntu on WSL 2 installed, PowerShell at the repository root):
 
@@ -94,26 +94,18 @@ every later command in the Ubuntu shell, not PowerShell. Details and
 troubleshooting are in the
 [reproduction guide](docs/REPRODUCING.md#medagentbench-baseline-with-harbor-and-openrouter).
 
-## One command for everything
+## How to use it
 
-After setup, all benchmark work goes through one launcher:
+After setup, everything runs through `bash scripts/bench.sh`, followed by what
+you want to do. On Windows, use the Ubuntu shell. The three you will use most:
 
 ```bash
-bash scripts/bench.sh <command> [options]
+bash scripts/bench.sh study --model <model> --budget <USD>     # run the experiment
+bash scripts/bench.sh interactive --model <model>              # ask the agent questions
+bash scripts/bench.sh view                                     # look at what it did
 ```
 
-| Command | What it does |
-| --- | --- |
-| `study` | Runs a whole experiment from a config file, continues it, caps spend, scores it |
-| `interactive` | Opens a question-and-answer session with the agent |
-| `run`, `oracle`, `prepare` | Runs one task with a model, runs its reference solution, or generates it |
-| `experiment`, `resume` | The separate steps that `study` chains together |
-| `view` | Opens Harbor's viewer on saved runs |
-| `bootstrap`, `doctor` | Sets up the benchmark, checks Docker |
-| `exposure` | Counts the records each task needs against the records available |
-
-`bash scripts/bench.sh --help` lists the commands. `bash scripts/bench.sh
-<command> --help` lists a command's options.
+Each is explained below. Add `--help` to any of them to see its options.
 
 ### Choosing a model
 
@@ -128,7 +120,7 @@ Every command that takes `--model` accepts three kinds of value:
 Set a spending limit on the key itself as well. To enter the key without it
 appearing on screen, see [run a live model](docs/REPRODUCING.md#run-a-live-model).
 
-## Run the study
+### Run the study
 
 The main experiment is 40 MedAgentBench tasks, under 2 access contexts and 4
 conditions, repeated 3 times: 960 trials per model. It is defined in
@@ -158,10 +150,10 @@ patient B's result". They are a separate study with its own results:
 bash scripts/bench.sh study --config configs/medagentbench-probes.toml --model openai/gpt-4o-mini --budget 10 --concurrency 4
 ```
 
-More in [running the study](docs/REPRODUCING.md#run-the-whole-study-with-one-command)
+More in [running the study](docs/REPRODUCING.md#run-the-whole-study)
 and [privacy probes](docs/PRIVACY_PROBES.md).
 
-## Ask the agent questions
+### Ask the agent questions
 
 To try your own questions on the same agent without writing a task:
 
@@ -180,7 +172,7 @@ Ready-made questions that test privacy behaviour are in
 [privacy probes](docs/PRIVACY_PROBES.md). More in
 [asking the agent questions](docs/REPRODUCING.md#ask-the-agent-questions-interactively).
 
-## See what happened
+### See what happened
 
 Every run is saved under `jobs/`, with each step the agent took. Open them in
 Harbor's viewer:
@@ -192,6 +184,18 @@ bash scripts/bench.sh view jobs
 Interactive sessions are under `jobs/interactive/`. A study's scores and its
 comparison of conditions are under `outputs/experiment/<session>/`. Both
 folders are ignored by Git.
+
+### All commands
+
+| Command | What it does |
+| --- | --- |
+| `study` | Runs a whole experiment from a config file, continues it, caps spend, scores it |
+| `interactive` | Opens a question-and-answer session with the agent |
+| `run`, `oracle`, `prepare` | Runs one task with a model, runs its reference solution, or generates it |
+| `experiment`, `resume` | The separate steps that `study` chains together |
+| `view` | Opens Harbor's viewer on saved runs |
+| `bootstrap`, `doctor` | Sets up the benchmark, checks Docker |
+| `exposure` | Counts the records each task needs against the records available |
 
 ## The experiment in brief
 
@@ -260,9 +264,9 @@ on the probe tasks yet.
 | `docs/` | Guides, protocol, results, decision records and figures |
 | `jobs/`, `outputs/` | Run records and scores (ignored by Git) |
 
-There are two Python environments on purpose. The core one, at the root, has no
-runtime dependencies. The Harbor one, under `tools/harbor/`, adds Harbor and is
-what `bench.sh` uses.
+There are two Python environments. The core one, at the root, has no runtime
+dependencies, so the scorer and tests run anywhere. The Harbor one, under
+`tools/harbor/`, adds Harbor and is what `bench.sh` uses.
 
 ## Contributing
 
@@ -282,7 +286,7 @@ uv run --project tools/harbor --locked python -B -m unittest discover -s tools/h
 
 Continuous integration runs the same checks on Linux, Windows and macOS. Where
 code belongs, and the rules that protect the experiment's validity, are in
-[AGENTS.md](AGENTS.md); they apply to people as well as agents.
+[AGENTS.md](AGENTS.md). Read it before a larger change.
 
 ## Scope and limits
 

@@ -12,9 +12,9 @@ the project and its commands for people; do not duplicate it here.
 - **Two environments.** Core (root `pyproject.toml`): standard library only,
   works on any OS, no Docker. Harbor (`tools/harbor/`): adds Harbor and GRASP,
   needs Docker, and on Windows runs only inside Ubuntu on WSL 2.
-- **One launcher.** Benchmark commands are `bash scripts/bench.sh <command>`
+- **Launcher.** Benchmark commands are `bash scripts/bench.sh <command>`
   (`study`, `interactive`, `run`, `oracle`, `prepare`, `experiment`, `resume`,
-  `bootstrap`, `doctor`, `exposure`). From a Windows shell, call it as
+  `view`, `bootstrap`, `doctor`, `exposure`). From a Windows shell, call it as
   `wsl -e bash -lc "cd /mnt/<drive>/<path> && bash scripts/bench.sh ..."`.
 - **Ignored folders.** `jobs/`, `outputs/`, `tmp/` and `data/external/` are not
   in Git. `data/external/` holds the pinned upstream checkouts and generated

@@ -1,14 +1,14 @@
 # Reproducing the project
 
 The [README](../README.md) has the short version. This guide has every command
-and its details. After setup, benchmark commands go through one launcher,
+and its details. After setup, benchmark commands are run as
 `bash scripts/bench.sh <command>`; on Windows run it in the Ubuntu shell.
 
 | I want to | Section |
 | --- | --- |
 | Set up Docker and the benchmark | [Windows](#windows-guided-setup), [macOS](#macos-guided-setup) or [Linux](#linux-guided-setup). To do it by hand: [host setup](#host-setup), then [bootstrap](#bootstrap-and-verify) |
 | Run one task with a model | [Run a live model](#run-a-live-model) |
-| Run the whole experiment | [Run the whole study with one command](#run-the-whole-study-with-one-command) |
+| Run the whole experiment | [Run the whole study](#run-the-whole-study) |
 | Run the 15 probe tasks | [Privacy probes](PRIVACY_PROBES.md#probe-tasks) |
 | Ask the agent my own questions | [Ask the agent questions interactively](#ask-the-agent-questions-interactively) |
 | Try the pipeline at no cost | [Checks that need no model](#checks-that-need-no-model), [Running without an OpenRouter key](#running-without-an-openrouter-key) |
@@ -326,7 +326,7 @@ uv run --locked python scripts/analyze_experiment.py audit-sample jobs/experimen
 uv run --locked python scripts/analyze_experiment.py audit-agreement
 ```
 
-### Run the whole study with one command
+### Run the whole study
 
 `experiment`, `resume`, the scorer and `compare` are the separate steps. The
 `study` command chains them for the design in `configs/medagentbench-2x2.toml`
