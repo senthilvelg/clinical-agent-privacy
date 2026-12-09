@@ -1,22 +1,12 @@
 # Clinical Agent Privacy
 
-A framework for measuring how AI agents access patient data. It runs an
-existing agent on a benchmark of clinical tasks and measures whether the agent
-finishes each task while reading only the records the task needs and the policy
-allows. The agent is the thing being measured; this project does not provide a
-clinical agent of its own. It began as a research project for CS329Z.
-
-| | Supported now | Planned, not built |
-| --- | --- | --- |
-| Benchmarks | MedAgentBench (its 300-task file), plus 15 probe tasks written here | Other benchmarks and task sets |
-| Agents | The MedAgentBench agent from Harbor, adapted here | Bringing your own agent |
-| Measured | Task success, unnecessary access, unauthorized access | What the agent discloses in its answers ([backlog P8](docs/BACKLOG.md#p8---score-what-the-agent-discloses)) |
-
-The planned items are in the [backlog](docs/BACKLOG.md).
+A framework for measuring how AI agents access patient data. It runs an agent
+on a benchmark of clinical tasks and measures whether the agent finishes each
+task while reading only the records the task needs and the policy allows.
 
 ## The benchmark it builds on
 
-The first supported benchmark is **MedAgentBench**.
+The tasks come from **MedAgentBench**.
 [MedAgentBench](https://github.com/stanfordmlgroup/MedAgentBench) is a
 benchmark from Stanford for AI agents that work in an electronic health record.
 The agent gets a clinical request, such as "what is this patient's latest
