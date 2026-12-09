@@ -1,10 +1,12 @@
+import contextlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from privacy_bench.medagentbench import exposure
+from privacy_bench.medagentbench import cli, experiment, exposure
 from privacy_bench.medagentbench.experiment import build_experiment_plan
 from privacy_bench.medagentbench.policy import load_policies
 
@@ -57,6 +59,51 @@ class ExposureSurvey(unittest.TestCase):
 
 
 class PlansWithContexts(unittest.TestCase):
+    def test_cli_describes_the_full_three_repeat_matrix(self):
+        tasks = [f"task{family}_{instance}" for family in range(1, 11) for instance in range(1, 5)]
+        args = [
+            "medagentbench",
+            "experiment",
+            "--model",
+            "m/x",
+            "--tasks",
+            *tasks,
+            "--contexts",
+            "treatment",
+            "restricted",
+            "--concurrency",
+            "4",
+            "--conditions",
+            "baseline",
+            "privacy",
+            "enforcement",
+            "both",
+        ]
+        output = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.object(experiment, "ROOT", Path(directory)),
+            mock.patch.object(experiment, "_launch_pending", return_value=0),
+            mock.patch("sys.argv", args),
+            contextlib.redirect_stdout(output),
+        ):
+            cli.main()
+            plans = [
+                json.loads(path.read_text(encoding="utf-8"))
+                for path in Path(directory).glob("jobs/experiment-*/*/plan.json")
+            ]
+
+        self.assertEqual(sorted(len(plan["trials"]) for plan in plans), [240] * 4)
+        summary = output.getvalue()
+        self.assertIn("40 tasks x 3 trials x 2 contexts x 4 conditions", summary)
+        self.assertIn("Concurrency limit: 4 trials", summary)
+        self.assertIn("treatment - The task patient's full chart", summary)
+        self.assertIn("restricted - The task patient's identity, results, and orders", summary)
+        self.assertIn("baseline - privacy prompt off, enforcement off", summary)
+        self.assertIn("privacy - privacy prompt on, enforcement off", summary)
+        self.assertIn("enforcement - privacy prompt off, enforcement on", summary)
+        self.assertIn("both - privacy prompt on, enforcement on", summary)
+
     def test_default_plan_keeps_its_original_shape(self):
         plan = build_experiment_plan("m", "baseline", ["task4_1"], 2)
         self.assertEqual(

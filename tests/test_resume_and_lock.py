@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from privacy_bench.medagentbench import experiment, runner
+from privacy_bench.medagentbench import cli, experiment, runner
 from privacy_bench.medagentbench.embedded.access_policy import _fill_api_base, classify_read
 
 SESSION = "a" * 32
@@ -104,6 +104,59 @@ class ResumeTests(unittest.TestCase):
     def test_unknown_session_is_refused(self):
         with self.assertRaisesRegex(SystemExit, "No experiment session"):
             experiment.resume("b" * 32)
+
+    def test_resume_runs_four_distinct_tasks_at_once_and_saves_every_outcome(self):
+        tasks = [f"task{family}_1" for family in range(1, 7)]
+        for task in tasks[2:]:
+            folder = self.root / "tasks" / task
+            folder.mkdir()
+            (folder / "task.toml").touch()
+        for condition, directory in self.session.items():
+            plan = experiment.build_experiment_plan("m/x", condition, tasks, 2)
+            experiment.save_experiment_plan(directory, plan)
+        self.finish(self.session["baseline"] / "trial-0000")
+
+        active = set()
+        active_lock = threading.Lock()
+        first_wave = threading.Barrier(4, timeout=5)
+        started = 0
+
+        def fake_run(task, model, jobs_dir, privacy_prompt, enforce, context):
+            nonlocal started
+            with active_lock:
+                self.assertNotIn(task, active)
+                active.add(task)
+                self.assertLessEqual(len(active), 4)
+                started += 1
+                synchronize = started <= 4
+            try:
+                if synchronize:
+                    first_wave.wait()
+                if task == "task1_1" and privacy_prompt and jobs_dir.name == "trial-0000":
+                    raise subprocess.CalledProcessError(3, ["harbor"])
+                self.finish(jobs_dir)
+            finally:
+                with active_lock:
+                    active.remove(task)
+
+        args = ["medagentbench", "resume", "--session", SESSION, "--concurrency", "4"]
+        error_output = io.StringIO()
+        with (
+            mock.patch.object(experiment, "run", fake_run),
+            mock.patch("sys.argv", args),
+            contextlib.redirect_stderr(error_output),
+        ):
+            cli.main()
+
+        self.assertEqual(started, 23)
+        baseline = self.plan("baseline")["trials"]
+        privacy = self.plan("privacy")["trials"]
+        self.assertEqual([entry["status"] for entry in baseline], ["planned"] + ["launched"] * 11)
+        self.assertEqual(
+            [entry["status"] for entry in privacy], ["launch_error"] + ["launched"] * 11
+        )
+        self.assertEqual(privacy[0]["reason"], "harbor exited with status 3")
+        self.assertIn("LAUNCH FAILED privacy trial-0000 task1_1", error_output.getvalue())
 
 
 class TaskLockTests(unittest.TestCase):

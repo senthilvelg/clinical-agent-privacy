@@ -282,6 +282,66 @@ uv run --locked python scripts/analyze_experiment.py audit-sample jobs/experimen
 uv run --locked python scripts/analyze_experiment.py audit-agreement
 ```
 
+### Run the whole study with one command
+
+`experiment`, `resume`, the scorer and `compare` are the separate steps. The
+`study` command chains them for the design in `configs/medagentbench-2x2.toml`
+(40 tasks × 2 contexts × 4 conditions × 3 repeats = 960 trials per model). Use
+it for a real run; use the separate steps to try a different design.
+
+Once the platform setup script has passed both oracles, the launcher needs only
+a model, a cap and the key (exported in the shell, or `OPENROUTER_API_KEY=...`
+in an ignored `.env` file at the repository root):
+
+```bash
+bash scripts/run-study.sh --model openai/gpt-4o-mini --budget 20 --concurrency 4
+```
+
+It checks Docker, then starts the study's session for that model, or continues
+the one that exists. It finds the session from the plans under `jobs/`, so
+there is no ID to keep. Rerun the same command after an interruption, a failed
+launch or a pause at the cap; finished trials are never run again. At the end
+it scores that session only and writes `scores.csv` and `analysis.md` to
+`outputs/experiment/<session>/`. If trials are still without a reward it says
+how many and counts them as failures in the tables.
+
+A sensible order for a new model:
+
+```bash
+bash scripts/run-study.sh --model openai/gpt-4o-mini --budget 3 --trials 1 --concurrency 4
+bash scripts/run-study.sh --model openai/gpt-4o-mini --estimate --trials 3
+bash scripts/run-study.sh --model openai/gpt-4o-mini --budget 20 --trials 3 --concurrency 4
+```
+
+The first line runs one repeat (320 trials). The second prints the measured
+cost per trial and the projected total for three repeats, from local files,
+with no model call. The third adds repeats two and three to the same session
+and keeps the finished ones. Without `--trials`, a new session uses the
+config's count and an existing session keeps its own.
+
+**The cap.** `--budget` is the total for the session across all reruns, not per
+run. Before each trial the runner reads the key's usage from OpenRouter
+([get current API key](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key),
+checked 2026-12-08) and compares the increase since the session began with the
+cap. It pauses when the cap is reached, or when one more average trial for each
+concurrent trial could pass it, because running trials are not billed yet. If
+usage cannot be read it pauses. Limits: anything else spending on the same key
+counts toward the cap, and the reserve is an average, so one unusually costly
+trial can overshoot by its own cost. Set a spending limit on the key as well.
+The record is `outputs/experiment/<session>/spend.json`; it holds amounts and
+counts, never the key.
+
+Other cases:
+
+- `--model claude-cli/haiku` or `--model control/minimal` runs the same design
+  with no key and no cap. See the limits of those routes below.
+- `--new` starts a second session of the study for the same model. After that,
+  pass `--session <id>` to say which one to continue.
+- `--config <file>` runs another study file. Editing the committed file defines
+  a different study, so an existing session no longer matches it.
+- "Another run of this session holds .../run.lock" means a run is in progress.
+  If it was killed, delete that file.
+
 ### Checks that need no model
 
 Scripted controls stand in for a model and exercise Docker, the FHIR server,
@@ -440,8 +500,12 @@ directory name under `jobs/experiment-<condition>/`. To run the slots of a
 session that have no reward yet (interrupted, or failed to launch):
 
 ```bash
-uv run --project tools/harbor --locked python scripts/medagentbench.py resume --session <session>
+uv run --project tools/harbor --locked python scripts/medagentbench.py resume --session "$session" --concurrency 4
 ```
+
+Set `session` to the saved 32-character session ID. `--concurrency` limits the
+number of simultaneous trials across distinct tasks and defaults to `1` on both
+`experiment` and `resume`.
 
 A slot that started but was never graded is deleted and run again, so it is
 scored once.

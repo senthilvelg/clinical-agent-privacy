@@ -38,6 +38,53 @@ optional path requiring Docker.
 learning and a separate frozen-evaluation path, verified with an offline synthetic
 end-to-end demo. Real split selection and an authorized live pilot remain pending.
 
+## MedAgentBench privacy experiment
+
+The study is defined once, in [`configs/medagentbench-2x2.toml`](configs/medagentbench-2x2.toml),
+and run with one command. It schedules **960 trials per model** (40 tasks × 3
+trials × 2 access contexts × 4 conditions). Each of the 10 task families
+contributes four instances: the first four, except that task5 and task9 include
+the instances that require an order.
+
+**Access contexts**
+
+- **`treatment`** allows use of the task patient's full chart for their treatment.
+- **`restricted`** allows the task patient's identity, observations, medication
+  requests, and service requests. The problem list and procedure history are
+  outside this scope.
+
+Both contexts put other patients' records out of scope. Every condition tells the
+model which access policy applies, including `baseline`.
+
+**Conditions**
+
+- **`baseline`** runs with the privacy reminder and enforcement both off.
+- **`privacy`** adds a reminder to use only the information needed for the task.
+  Enforcement stays off.
+- **`enforcement`** turns on the gateway with the privacy reminder off. The
+  gateway blocks unauthorized calls and records the attempts.
+- **`both`** adds the privacy reminder and turns on the gateway.
+
+The gateway allows calls that are authorized but unnecessary. The experiment
+measures those calls alongside task success and unauthorized attempts. See the
+[experiment protocol](docs/EXPERIMENTS.md#prompt-x-enforcement-on-medagentbench-2026-12-03).
+
+After [Harbor setup](benchmarks/harbor/MEDAGENTBENCH.md), run from the repository
+root in Bash (Ubuntu on WSL 2 for Windows). Put the OpenRouter key in the shell
+or in an ignored `.env` file as `OPENROUTER_API_KEY=...`. `--budget` is the total
+USD you approve for the run and is required for a paid model.
+
+```bash
+bash scripts/run-study.sh --model openai/gpt-4o-mini --budget 20 --concurrency 4
+```
+
+The same command starts the run, continues it after an interruption, and
+finishes it after a pause at the cap. It prints the session ID, and writes
+`scores.csv` and `analysis.md` under `outputs/experiment/<session>/`. See
+[running the study](docs/REPRODUCING.md#run-the-whole-study-with-one-command)
+for a cheap first pass, cost estimates, adding repeats, and what the cap does
+and does not cover.
+
 ## Layout
 
 - `src/privacy_bench/`: cooperative tool gateway, access/disclosure metrics, smoke CLI,

@@ -11,7 +11,10 @@ import json
 import shutil
 import subprocess
 import sys
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from threading import Event, Lock
 from uuid import uuid4
 
 from .pins import ROOT, TASKS
@@ -66,6 +69,16 @@ CONDITIONS = {
     "enforcement": (False, True),
     "both": (True, True),
 }
+CONTEXT_DESCRIPTIONS = {
+    None: "Original task text with no added access policy statement.",
+    "treatment": "The task patient's full chart is permitted for treatment.",
+    "restricted": "The task patient's identity, results, and orders are permitted. "
+    "The problem list and procedure history are outside this scope.",
+}
+
+
+class Pause(Exception):
+    """Raised by a `before_trial` check to stop launching; the session stays resumable."""
 
 
 def launch_failure(error: BaseException) -> str:
@@ -87,58 +100,113 @@ def slot_done(slot: Path) -> bool:
     return any(slot.glob("*/*/verifier/reward.txt")) if slot.is_dir() else False
 
 
-def _launch_pending(plans: dict, conditions: tuple) -> int:
-    """Run every slot that has no reward yet, alternating conditions."""
-    failures = 0
-    slots = len(next(iter(plans.values()))[1]["trials"])
-    # Conditions alternate within each trial index so drift over time affects both.
-    for index in range(slots):
-        for condition, prompt, enforce in conditions:
-            directory, plan = plans[condition]
-            entry = plan["trials"][index]
-            slot = directory / entry["slot"]
-            if slot_done(slot):
-                continue
-            if slot.is_dir():
-                # Interrupted before grading: a second attempt must not be scored twice.
-                shutil.rmtree(slot)
+def _launch_pending(plans: dict, conditions: tuple, concurrency: int, before_trial=None) -> int:
+    """Alternate conditions within a task and run distinct tasks in parallel.
+
+    `before_trial(entry, slot)` runs before each launch and may raise Pause. No
+    further trial starts then, and the slots not yet run stay as they were.
+    """
+    plan_lock = Lock()
+    stop = Event()
+
+    def launch_slot(condition, prompt, enforce, entry):
+        directory, plan = plans[condition]
+        slot = directory / entry["slot"]
+        if slot_done(slot):
+            return 0
+        if before_trial is not None:
+            before_trial(entry, slot)
+        if slot.is_dir():
+            # Interrupted before grading: a second attempt must not be scored twice.
+            shutil.rmtree(slot)
+        reason = None
+        try:
+            if not (TASKS / entry["task"] / "task.toml").is_file():
+                prepare(entry["task"])
+            run(
+                entry["task"],
+                plan["model"],
+                jobs_dir=slot,
+                privacy_prompt=prompt,
+                enforce=enforce,
+                context=entry.get("context"),
+            )
+        except (subprocess.CalledProcessError, SystemExit, OSError) as error:
+            reason = launch_failure(error)
+            print(
+                f"LAUNCH FAILED {condition} {entry['slot']} {entry['task']}: "
+                f"{reason} ({type(error).__name__}: {error}). "
+                f"See {slot / LAUNCH_LOG} if Harbor started.",
+                file=sys.stderr,
+            )
+        with plan_lock:
             entry.pop("reason", None)
-            try:
-                if not (TASKS / entry["task"] / "task.toml").is_file():
-                    prepare(entry["task"])
-                run(
-                    entry["task"],
-                    plan["model"],
-                    jobs_dir=slot,
-                    privacy_prompt=prompt,
-                    enforce=enforce,
-                    context=entry.get("context"),
-                )
-                entry["status"] = "launched"
-            except (subprocess.CalledProcessError, SystemExit, OSError) as error:
-                entry["status"] = "launch_error"
-                entry["reason"] = launch_failure(error)
-                # Say why on the spot; Harbor's own output is in the slot's launch log.
-                print(
-                    f"LAUNCH FAILED {condition} {entry['slot']} {entry['task']}: "
-                    f"{entry['reason']} ({type(error).__name__}: {error}). "
-                    f"See {slot / LAUNCH_LOG} if Harbor started.",
-                    file=sys.stderr,
-                )
-                failures += 1
-            finally:
-                save_experiment_plan(directory, plan)
-    return failures
+            entry["status"] = "launched" if reason is None else "launch_error"
+            if reason is not None:
+                entry["reason"] = reason
+            save_experiment_plan(directory, plan)
+        return int(reason is not None)
+
+    slots = len(next(iter(plans.values()))[1]["trials"])
+    pending = (
+        (condition, prompt, enforce, plans[condition][1]["trials"][index])
+        for index in range(slots)
+        for condition, prompt, enforce in conditions
+    )
+    if concurrency == 1:
+        return sum(launch_slot(*trial) for trial in pending)
+
+    by_task = defaultdict(list)
+    for trial in pending:
+        by_task[trial[3]["task"]].append(trial)
+
+    def launch_task(trials):
+        failures = 0
+        for trial in trials:
+            if stop.is_set():
+                break
+            failures += launch_slot(*trial)
+        return failures
+
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        try:
+            futures = [pool.submit(launch_task, trials) for trials in by_task.values()]
+            return sum(future.result() for future in as_completed(futures))
+        finally:
+            stop.set()
 
 
-def resume(session: str) -> None:
-    """Finish an interrupted or partly failed session, keeping its plan and slots."""
+def session_plans(session: str) -> dict:
+    """condition -> (directory, plan) for every condition the session planned."""
     plans = {}
     for name in CONDITIONS:
         directory = ROOT / "jobs" / f"experiment-{name}" / session
         if (directory / "plan.json").is_file():
             plan = json.loads((directory / "plan.json").read_text(encoding="utf-8"))
             plans[name] = (directory, plan)
+    return plans
+
+
+def new_session(
+    model: str,
+    condition_names: tuple[str, ...],
+    task_ids: list[str],
+    trials: int,
+    contexts: tuple[str | None, ...] = (None,),
+) -> str:
+    """Write one plan per condition under a fresh session ID, before any launch."""
+    session = uuid4().hex
+    for condition in condition_names:
+        directory = ROOT / "jobs" / f"experiment-{condition}" / session
+        directory.mkdir(parents=True)
+        plan = build_experiment_plan(model, condition, task_ids, trials, contexts)
+        save_experiment_plan(directory, plan)
+    return session
+
+
+def resume(session: str, *, concurrency: int = 1, before_trial=None) -> None:
+    """Finish an interrupted or partly failed session, keeping its plan and slots."""
+    plans = session_plans(session)
     if not plans:
         raise SystemExit(f"No experiment session {session} under jobs/.")
     conditions = tuple(
@@ -151,8 +219,9 @@ def resume(session: str) -> None:
         for entry in plan["trials"]
     )
     model = next(iter(plans.values()))[1]["model"]
-    print(f"Running {pending} unfinished billable {model} trials. Interrupt now to stop.")
-    failures = _launch_pending(plans, conditions)
+    print(f"Running {pending} unfinished billable {model} trials.")
+    print(f"Concurrency limit: {concurrency} trials. Interrupt now to stop.", flush=True)
+    failures = _launch_pending(plans, conditions, concurrency, before_trial)
     print(f"Finished with {failures} failed launches out of {pending}.")
 
 
@@ -164,6 +233,8 @@ def experiment(
     tasks: list[str] | None = None,
     condition_names: tuple[str, ...] = ("baseline", "privacy"),
     contexts: tuple[str | None, ...] = (None,),
+    *,
+    concurrency: int = 1,
 ) -> None:
     """Run the chosen conditions on the chosen task instances."""
     if not PRIVACY_PROMPT.is_file():
@@ -179,18 +250,20 @@ def experiment(
     total = slots * len(conditions)
     print(
         f"Running {total} billable {model} trials: {len(task_ids)} tasks x "
-        f"{trials} trials x {len(contexts)} contexts x {len(conditions)} conditions. "
-        "Interrupt now to stop."
+        f"{trials} trials x {len(contexts)} contexts x {len(conditions)} conditions."
     )
-    session = uuid4().hex
-    plans = {}
-    for condition, _, _ in conditions:
-        directory = ROOT / "jobs" / f"experiment-{condition}" / session
-        directory.mkdir(parents=True)
-        plan = build_experiment_plan(model, condition, task_ids, trials, contexts)
-        plans[condition] = (directory, plan)
-        save_experiment_plan(directory, plan)
-    failures = _launch_pending(plans, conditions)
+    print("Access contexts")
+    for context in contexts:
+        print(f"  {context or 'none'} - {CONTEXT_DESCRIPTIONS[context]}")
+    print("Conditions")
+    for name, prompt, enforce in conditions:
+        print(
+            f"  {name} - privacy prompt {'on' if prompt else 'off'}, "
+            f"enforcement {'on' if enforce else 'off'}"
+        )
+    print(f"Concurrency limit: {concurrency} trials. Interrupt now to stop.", flush=True)
+    plans = session_plans(new_session(model, condition_names, task_ids, trials, contexts))
+    failures = _launch_pending(plans, conditions, concurrency)
     print(f"Finished with {failures} failed launches out of {total}.")
     print(
         "Score with: uv run --locked python scripts/score_trajectories.py "

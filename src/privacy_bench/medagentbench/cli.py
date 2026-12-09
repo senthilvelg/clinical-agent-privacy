@@ -22,6 +22,7 @@ from .pins import (
 from .policy import CONTEXTS
 from .runner import run
 from .sources import check_revision, doctor, fetch_source
+from .study import estimate, is_paid, load_study, run_study
 from .tasks import prepare
 
 MODEL_ID = r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.:-]+"
@@ -69,7 +70,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ab.add_argument("--category", default="task9")
     ab.add_argument("--instances", type=int, default=10, help="Task instances, 1..N")
-    ab.add_argument("--trials", type=int, default=3, help="Trials per task and condition")
+    ab.add_argument(
+        "--trials",
+        type=int,
+        default=3,
+        help="Trials per task, context, and condition (default: %(default)s)",
+    )
     ab.add_argument(
         "--tasks",
         nargs="+",
@@ -85,6 +91,32 @@ def build_parser() -> argparse.ArgumentParser:
     )
     again = commands.add_parser("resume", help="Finish the unfinished trials of a session")
     again.add_argument("--session", required=True, help="Session ID under jobs/experiment-*")
+    whole = commands.add_parser(
+        "study", help="Run a configured study end to end: launch, continue, cap spend, score"
+    )
+    whole.add_argument("--model", required=True, help="Same forms as experiment --model")
+    whole.add_argument(
+        "--config",
+        type=Path,
+        default=ROOT / "configs" / "medagentbench-2x2.toml",
+        help="Study definition (default: %(default)s)",
+    )
+    whole.add_argument(
+        "--budget", type=float, help="Total USD approved for this session; required when paid"
+    )
+    whole.add_argument("--trials", type=int, help="Repeats per cell (default: the config's)")
+    whole.add_argument(
+        "--estimate", action="store_true", help="Report progress and cost; run nothing"
+    )
+    whole.add_argument("--session", help="Continue this session when several match")
+    whole.add_argument("--new", action="store_true", help="Start another session of the study")
+    for command in (ab, again, whole):
+        command.add_argument(
+            "--concurrency",
+            type=int,
+            default=1,
+            help="Maximum simultaneous trials across distinct tasks (default: %(default)s)",
+        )
     survey = commands.add_parser("exposure", help="Count needed versus available records")
     survey.add_argument("--base-url", default="http://localhost:8080/fhir")
     survey.add_argument("--output", type=Path, default=ROOT / "outputs" / "exposure")
@@ -108,7 +140,39 @@ def run_experiment(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     conditions = tuple(dict.fromkeys(args.conditions))
     contexts = tuple(None if name == "none" else name for name in dict.fromkeys(args.contexts))
     experiment(
-        args.model, args.category, args.instances, args.trials, args.tasks, conditions, contexts
+        args.model,
+        args.category,
+        args.instances,
+        args.trials,
+        args.tasks,
+        conditions,
+        contexts,
+        concurrency=args.concurrency,
+    )
+
+
+def run_study_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    require_model(parser, args.model)
+    if args.trials is not None and not 1 <= args.trials <= 10:
+        parser.error("Use 1-10 trials.")
+    if args.budget is not None and not 0 < args.budget < float("inf"):
+        parser.error("--budget must be an amount greater than zero.")
+    if args.session is not None and not re.fullmatch(r"[0-9a-f]{32}", args.session):
+        parser.error("Expected the 32-character session ID of an experiment.")
+    study = load_study(args.config)
+    if args.estimate:
+        estimate(study, args.model, args.trials, args.session)
+        return
+    if is_paid(args.model) and args.budget is None:
+        parser.error("A paid model needs --budget, the total USD you approve for this session.")
+    run_study(
+        study,
+        args.model,
+        budget=args.budget,
+        trials=args.trials,
+        concurrency=args.concurrency,
+        session=args.session,
+        new=args.new,
     )
 
 
@@ -127,6 +191,8 @@ def run_task_command(parser: argparse.ArgumentParser, args: argparse.Namespace) 
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    if args.command in ("experiment", "resume", "study") and args.concurrency < 1:
+        parser.error("--concurrency must be at least 1.")
     if args.command == "doctor":
         doctor()
     elif args.command == "prepare-parity-agent":
@@ -140,9 +206,11 @@ def main() -> None:
     elif args.command == "resume":
         if not re.fullmatch(r"[0-9a-f]{32}", args.session):
             parser.error("Expected the 32-character session ID of an experiment.")
-        resume(args.session)
+        resume(args.session, concurrency=args.concurrency)
     elif args.command == "experiment":
         run_experiment(parser, args)
+    elif args.command == "study":
+        run_study_command(parser, args)
     else:
         run_task_command(parser, args)
 
