@@ -189,6 +189,24 @@ class TaskLockTests(unittest.TestCase):
                 self.assertTrue(lock.exists())
             self.assertFalse(lock.exists())
 
+    def test_a_fresh_lock_of_a_process_that_is_gone_is_taken_over_at_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)
+            lock = target / ".trial.lock"
+            lock.write_text("4242", encoding="utf-8")
+            with mock.patch.object(runner, "process_alive", return_value=False) as alive:
+                with runner.task_lock(target, poll_sec=0.01):
+                    self.assertEqual(lock.read_text(encoding="utf-8"), str(os.getpid()))
+            alive.assert_called_once_with(4242)
+            self.assertFalse(lock.exists())
+
+    @unittest.skipIf(os.name == "nt", "process checks are POSIX-only; runs happen there")
+    def test_process_alive_tells_a_running_process_from_one_that_ended(self):
+        ended = subprocess.Popen([sys.executable, "-c", "pass"])
+        ended.wait()
+        self.assertTrue(runner.process_alive(os.getpid()))
+        self.assertFalse(runner.process_alive(ended.pid))
+
 
 class LaunchTests(unittest.TestCase):
     def test_a_failed_launch_keeps_harbor_output_without_the_key(self):

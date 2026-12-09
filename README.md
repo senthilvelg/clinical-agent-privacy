@@ -103,7 +103,7 @@ three used most:
 ```bash
 bash scripts/bench.sh study --model <model> --budget <USD>     # run the experiment
 bash scripts/bench.sh interactive --model <model>              # ask the agent questions
-bash scripts/bench.sh view                                     # browse saved runs
+bash scripts/bench.sh view                                     # browse the latest run
 ```
 
 Add `--help` to any command to see its options.
@@ -139,7 +139,8 @@ The same command starts the run, continues it after an interruption, and
 finishes it after a pause. Finished trials are never run again. At the end it
 writes `scores.csv` and `analysis.md` to `outputs/experiment/<session>/`, where
 `<session>` is an ID the command prints. Add `--name luna-full` to give a run a
-name of your own, and list your runs with `bash scripts/bench.sh sessions`.
+name of your own; its folders then start with that name. List your runs with
+`bash scripts/bench.sh sessions`.
 
 For a new model, start with `--trials 1` and a small budget, then run with
 `--estimate` to see the projected cost before the full run. To try the whole
@@ -177,16 +178,23 @@ Ready-made questions that test privacy behaviour are in
 
 ### Viewing Results
 
-Every run is saved under `jobs/`, with each step the agent took. Open them in
-Harbor's viewer:
+List your runs, then open one in Harbor's viewer to see every trial and each
+step the agent took:
 
 ```bash
-bash scripts/bench.sh view jobs
+bash scripts/bench.sh sessions
+bash scripts/bench.sh view luna-full
 ```
 
-Interactive sessions are under `jobs/interactive/`. A study's scores and its
-comparison of conditions are under `outputs/experiment/<session>/`. Both
-folders are ignored by Git.
+`view` takes a run name or session ID from that list; with nothing after it,
+it opens the most recent study run. Leave it open during a run: each trial
+appears when it finishes. For interactive sessions, use
+`bash scripts/bench.sh view jobs/interactive`.
+
+A study's scores and its comparison of conditions are in
+`outputs/experiment/<session>/`. To send a run to the Harbor platform, see
+[uploading](docs/REPRODUCING.md#viewing-a-run-and-uploading-it-to-harbor).
+`jobs/` and `outputs/` are ignored by Git.
 
 ### Command Reference
 
@@ -197,7 +205,8 @@ folders are ignored by Git.
 | `run`, `oracle`, `prepare` | Runs one task with a model, runs its reference solution, or generates it |
 | `experiment`, `resume` | The separate steps that `study` chains together |
 | `sessions` | Lists study runs with their name, model, progress and session ID |
-| `view` | Opens Harbor's viewer on saved runs |
+| `view` | Opens Harbor's viewer on a study run, by name |
+| `upload` | Uploads a study run to the Harbor platform |
 | `bootstrap`, `doctor` | Sets up the benchmark, checks Docker |
 | `exposure` | Counts the records each task needs against the records available |
 

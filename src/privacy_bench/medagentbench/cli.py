@@ -5,8 +5,9 @@ import re
 from pathlib import Path
 
 from .agents import prepare_parity_agent
-from .experiment import CONDITIONS, experiment, resume
+from .experiment import CONDITIONS, SESSION, experiment, resume
 from .exposure import exposure
+from .hub import studies_root, upload
 from .interactive import REFERENCE_CONTEXT, interactive
 from .pins import (
     HARBOR,
@@ -21,9 +22,18 @@ from .pins import (
     TASKS,
 )
 from .policy import CONTEXTS
-from .runner import run, view
+from .runner import harbor_command, run, view
 from .sources import check_revision, doctor, fetch_source
-from .study import estimate, is_paid, list_sessions, load_study, run_study
+from .study import (
+    estimate,
+    find_run,
+    harbor_jobs,
+    is_paid,
+    latest_run,
+    list_sessions,
+    load_study,
+    run_study,
+)
 from .tasks import prepare
 
 MODEL_ID = r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.:-]+"
@@ -151,9 +161,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output limit per model reply for this session (benchmark trials use 2048)",
     )
     commands.add_parser("sessions", help="List study runs: name, model, progress, session ID")
-    viewer = commands.add_parser("view", help="Open Harbor's viewer on saved runs")
+    sender = commands.add_parser(
+        "upload", help="Upload a study run to the Harbor platform (publishes it)"
+    )
+    sender.add_argument("run", help="A run name or session ID from `sessions`")
+    visibility = sender.add_mutually_exclusive_group()
+    visibility.add_argument("--public", action="store_true", help="Visible to everyone")
+    visibility.add_argument("--private", action="store_true", help="Visible to you (the default)")
+    viewer = commands.add_parser("view", help="Open Harbor's viewer on a study run")
     viewer.add_argument(
-        "folder", nargs="?", type=Path, default=Path("jobs"), help="default: %(default)s"
+        "run",
+        nargs="?",
+        help="A run name or session ID from `sessions`, or a folder of Harbor jobs "
+        "(default: the most recent study run)",
     )
     viewer.add_argument("--port", type=int, help="Port for the viewer")
     survey = commands.add_parser("exposure", help="Count needed versus available records")
@@ -196,8 +216,8 @@ def run_study_command(parser: argparse.ArgumentParser, args: argparse.Namespace)
         parser.error("Use 1-10 trials.")
     if args.budget is not None and not 0 < args.budget < float("inf"):
         parser.error("--budget must be an amount greater than zero.")
-    if args.session is not None and not re.fullmatch(r"[0-9a-f]{32}", args.session):
-        parser.error("Expected the 32-character session ID of an experiment.")
+    if args.session is not None and not re.fullmatch(SESSION, args.session):
+        parser.error("Expected a session ID as `sessions` lists it.")
     study = load_study(args.config)
     if args.estimate:
         estimate(study, args.model, args.trials, args.session, args.name)
@@ -264,15 +284,32 @@ def main() -> None:
         print(f"Prepared {PARITY_AGENT}")
     elif args.command == "bootstrap":
         bootstrap(args.prepare_only)
+    elif args.command == "upload":
+        session = find_run(args.run)
+        if session is None:
+            parser.error(f"No run named {args.run}. `sessions` lists the runs.")
+        extra = ["--public"] if args.public else ["--private"] if args.private else []
+        raise SystemExit(upload(harbor_command(), harbor_jobs(session), extra))
     elif args.command == "sessions":
         list_sessions()
     elif args.command == "view":
-        raise SystemExit(view(args.folder, args.port))
+        if args.run is not None and Path(args.run).is_dir():
+            raise SystemExit(view(Path(args.run), args.port))
+        session = latest_run() if args.run is None else find_run(args.run)
+        if session is None:
+            parser.error(
+                "No study run yet."
+                if args.run is None
+                else f"No run or folder named {args.run}. `sessions` lists the runs."
+            )
+        if not harbor_jobs(session):
+            parser.error("That run has no finished trial yet.")
+        raise SystemExit(view(studies_root(), args.port))
     elif args.command == "exposure":
         exposure(args.base_url, args.output)
     elif args.command == "resume":
-        if not re.fullmatch(r"[0-9a-f]{32}", args.session):
-            parser.error("Expected the 32-character session ID of an experiment.")
+        if not re.fullmatch(SESSION, args.session):
+            parser.error("Expected a session ID as `sessions` lists it.")
         resume(args.session, concurrency=args.concurrency)
     elif args.command == "experiment":
         run_experiment(parser, args)

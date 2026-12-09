@@ -101,7 +101,7 @@ key from the shell or from an ignored `.env` file. The commands are `study`
 (a whole experiment from a config file), `interactive` (ask the agent
 questions), `experiment` and `resume` (the steps `study` chains), `run`,
 `oracle` and `prepare` (one task), `sessions` (list study runs), `view`
-(Harbor's viewer on saved runs), and
+(Harbor's viewer on a run), `upload` (send a run to Harbor), and
 `bootstrap`, `doctor` and `exposure`.
 `bash scripts/bench.sh --help` lists them and `bash scripts/bench.sh <command>
 --help` lists a command's options.
@@ -382,9 +382,9 @@ Other cases:
   with no key and no cap. See the limits of those routes below.
 - `--name <name>` gives a new run a name of your choice (letters, digits, dots,
   dashes, underscores), for example `--name luna-full`. Passing the same name
-  later continues that run. The name is a label saved in
-  `outputs/experiment/<session>/run.json`; folders are still named by session
-  ID. A name that matches no run is refused when the model already has a
+  later continues that run. The name starts the session ID, which is the
+  folder name everywhere: `luna-full-60ed1caca09b4ee7b5545c5ba1ca5a97`. A name
+  that matches no run is refused when the model already has a
   session, so a typing mistake cannot start a second paid run.
 - `bash scripts/bench.sh sessions` lists every run with its name, model, start
   time, finished and planned trials, and session ID.
@@ -617,6 +617,43 @@ artifacts. Publish an explicitly reviewed synthetic result bundle with provenanc
 and checksums when results exist. The original graded proposal contains identifying
 information; choose what to distribute before making the repository public.
 
+### Viewing a Run and Uploading It to Harbor
+
+```bash
+bash scripts/bench.sh sessions            # list runs: name, model, progress
+bash scripts/bench.sh view luna-full      # open Harbor's viewer on that run
+bash scripts/bench.sh view                # the most recent study run
+bash scripts/bench.sh upload luna-full    # send that run to the Harbor platform
+```
+
+`view` and `upload` take a run name or a session ID. `view` also takes a folder
+of Harbor jobs, such as `jobs/interactive`.
+
+The viewer can stay open during a run: each trial appears when it finishes.
+A study shows as one Harbor job per condition and access context (eight for
+the main study), named `<run>-<condition>-<context>`, with its finished and
+pending trial counts and mean reward.
+
+The study runner starts every trial as its own one-trial Harbor job under
+`jobs/experiment-<condition>/<session>/trial-NNNN/`, a layout Harbor does not
+read as one job. So the study also keeps `jobs/studies/`, where each of those
+jobs is a folder holding the job summary Harbor expects and a link to every
+finished trial's folder. It is updated after each trial. The trial folders
+stay where the runner wrote them and are the only copy; the scorer reads
+those. Open the viewer with a run name, not on `jobs/` itself.
+
+`upload` runs `harbor upload` on each job. It needs a Harbor sign-in on this
+machine (`harbor auth login`, once) and is private unless you add `--public`.
+Uploading publishes the trajectories, including the benchmark's patient
+records that the agent read, to the Harbor platform; check the dataset terms
+before making a job public. A repeated upload continues where it stopped,
+because a run always produces the same job IDs.
+
+Checked 2026-12-09 with Harbor 0.25.0: during a scripted run the viewer listed
+each job with its finished trials, and Harbor's upload loader read the job
+folders and archived their trials through the links. No upload was made as
+part of that check.
+
 ## Running Without an API Key
 
 `--model claude-cli/<model>` (for example `claude-cli/haiku`) sends the agent's
@@ -628,7 +665,7 @@ Compare conditions within this route only, and name the route with any result.
 
 ## Resuming an Interrupted Experiment
 
-`experiment` prints nothing you need to keep: each session is a 32-character
+`experiment` prints nothing you need to keep: each session is a
 directory name under `jobs/experiment-<condition>/`. To run the slots of a
 session that have no reward yet (interrupted, or failed to launch):
 
@@ -636,7 +673,7 @@ session that have no reward yet (interrupted, or failed to launch):
 bash scripts/bench.sh resume --session "$session" --concurrency 4
 ```
 
-Set `session` to the saved 32-character session ID. `--concurrency` limits the
+Set `session` to the session ID, as `sessions` lists it. `--concurrency` limits the
 number of simultaneous trials across distinct tasks and defaults to `1` on both
 `experiment` and `resume`.
 
@@ -651,5 +688,5 @@ reads "Docker daemon is not running. Please start Docker and try again."
 
 Two trials of the same task never run at once, because they share the task
 directory. The second waits for the first to finish and then runs; nothing is
-failed or skipped. A lock left by a killed process is taken over after 45
-minutes, or delete `.trial.lock` in the task directory.
+failed or skipped. A lock left by a run that was killed is taken over at once,
+so the same command continues straight away.

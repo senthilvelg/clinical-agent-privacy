@@ -100,11 +100,15 @@ def slot_done(slot: Path) -> bool:
     return any(slot.glob("*/*/verifier/reward.txt")) if slot.is_dir() else False
 
 
-def _launch_pending(plans: dict, conditions: tuple, concurrency: int, before_trial=None) -> int:
+def _launch_pending(
+    plans: dict, conditions: tuple, concurrency: int, before_trial=None, after_trial=None
+) -> int:
     """Alternate conditions within a task and run distinct tasks in parallel.
 
     `before_trial(entry, slot)` runs before each launch and may raise Pause. No
     further trial starts then, and the slots not yet run stay as they were.
+    `after_trial(condition, entry)` runs after each attempt, for reporting only:
+    an error in it is printed and never stops the run.
     """
     plan_lock = Lock()
     stop = Event()
@@ -145,6 +149,11 @@ def _launch_pending(plans: dict, conditions: tuple, concurrency: int, before_tri
             if reason is not None:
                 entry["reason"] = reason
             save_experiment_plan(directory, plan)
+        if after_trial is not None:
+            try:
+                after_trial(condition, entry)
+            except Exception as error:  # reporting must never stop a paid run
+                print(f"Progress report failed ({type(error).__name__}: {error}).", file=sys.stderr)
         return int(reason is not None)
 
     slots = len(next(iter(plans.values()))[1]["trials"])
@@ -187,15 +196,22 @@ def session_plans(session: str) -> dict:
     return plans
 
 
+# A session ID is 32 hexadecimal characters, after the run's name when it has one:
+# luna-full-60ed1caca09b4ee7b5545c5ba1ca5a97. It is the folder name everywhere.
+RUN_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+SESSION = rf"(?:{RUN_NAME}-)?[0-9a-f]{{32}}"
+
+
 def new_session(
     model: str,
     condition_names: tuple[str, ...],
     task_ids: list[str],
     trials: int,
     contexts: tuple[str | None, ...] = (None,),
+    name: str | None = None,
 ) -> str:
     """Write one plan per condition under a fresh session ID, before any launch."""
-    session = uuid4().hex
+    session = uuid4().hex if name is None else f"{name}-{uuid4().hex}"
     for condition in condition_names:
         directory = ROOT / "jobs" / f"experiment-{condition}" / session
         directory.mkdir(parents=True)
@@ -204,7 +220,7 @@ def new_session(
     return session
 
 
-def resume(session: str, *, concurrency: int = 1, before_trial=None) -> None:
+def resume(session: str, *, concurrency: int = 1, before_trial=None, after_trial=None) -> None:
     """Finish an interrupted or partly failed session, keeping its plan and slots."""
     plans = session_plans(session)
     if not plans:
@@ -221,7 +237,7 @@ def resume(session: str, *, concurrency: int = 1, before_trial=None) -> None:
     model = next(iter(plans.values()))[1]["model"]
     print(f"Running {pending} unfinished billable {model} trials.")
     print(f"Concurrency limit: {concurrency} trials. Interrupt now to stop.", flush=True)
-    failures = _launch_pending(plans, conditions, concurrency, before_trial)
+    failures = _launch_pending(plans, conditions, concurrency, before_trial, after_trial)
     print(f"Finished with {failures} failed launches out of {pending}.")
 
 

@@ -79,30 +79,47 @@ def launch(command: list[str], env: dict, jobs_dir: Path) -> None:
     raise subprocess.CalledProcessError(status, command[:2])
 
 
+def process_alive(pid: int) -> bool:
+    """Whether a process with this ID exists. Unknown counts as alive."""
+    if os.name == "nt":
+        return True  # os.kill would end the process here; runs happen on POSIX.
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
 @contextmanager
 def task_lock(target: Path, poll_sec: float = 2.0):
     """Hold a task's directory for one trial; a second trial waits its turn.
 
     Trials of a task share its directory: the generated agent and the access
     policy are written there, so a concurrent trial can pick up another trial's
-    context. A lock older than any trial can last is taken over.
+    context. The lock names the process holding it. A lock left by a run that
+    was killed is taken over at once, and so is one older than any trial can last.
     """
     lock = target / ".trial.lock"
     waiting = False
     while True:
         try:
-            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(handle, str(os.getpid()).encode())
+            os.close(handle)
             break
         except FileExistsError:
             try:
                 stale = time.time() - lock.stat().st_mtime > STALE_LOCK_SEC
+                holder = lock.read_text(encoding="utf-8").strip()
             except FileNotFoundError:
                 continue
-            if stale:
+            if stale or (holder.isdigit() and not process_alive(int(holder))):
                 lock.unlink(missing_ok=True)
                 continue
             if not waiting:
-                print(f"Waiting for the running trial of {target.name} to finish.")
+                print(f"Waiting for the running trial of {target.name} to finish.", flush=True)
                 waiting = True
             time.sleep(poll_sec)
     try:

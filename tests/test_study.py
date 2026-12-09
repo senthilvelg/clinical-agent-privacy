@@ -196,7 +196,9 @@ class StudyRunTests(unittest.TestCase):
         self.assertEqual(len(self.launched), 4)
         study.run_study(SMALL, "control/minimal", name="second", new=True)
         self.assertEqual(len(self.launched), 8)
-        with self.assertRaisesRegex(SystemExit, r"Pass --name or --session .*\(first-try\)"):
+        with self.assertRaisesRegex(
+            SystemExit, r"Pass --name or --session .*first-try-[0-9a-f]{32}"
+        ):
             study.run_study(SMALL, "control/minimal")
         study.run_study(SMALL, "control/minimal", name="second")
         self.assertEqual(self.scored[-1], study.named_session("second"))
@@ -209,7 +211,9 @@ class StudyRunTests(unittest.TestCase):
         study.list_sessions()
         lines = sys.stdout.getvalue().splitlines()
         named = next(line for line in lines if line.startswith("first-try"))
-        self.assertRegex(named, r"control/minimal .* 4/4 +baseline\+privacy +[0-9a-f]{32}$")
+        self.assertRegex(
+            named, r"control/minimal .* 4/4 +baseline\+privacy +first-try-[0-9a-f]{32}$"
+        )
         unnamed = next(line for line in lines if " m/x " in line)
         self.assertRegex(unnamed, r"^- .* 0/4 ")
 

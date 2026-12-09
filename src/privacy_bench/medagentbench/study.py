@@ -26,7 +26,7 @@ from threading import Lock
 
 from ..analysis import report
 from ..trajectory_scoring import score_jobs, write_csv
-from . import experiment
+from . import experiment, hub
 from .claude_cli import CLI_PREFIX
 from .controls import CONTROL_PREFIX
 from .policy import CONTEXTS, load_policies
@@ -35,10 +35,7 @@ from .policy import CONTEXTS, load_policies
 # (checked 2026-12-08): `data.usage` is the credit the key has used, in USD.
 USAGE_URL = "https://openrouter.ai/api/v1/key"
 LEDGER = "spend.json"
-# The name a person gave a run. It is a label beside the results; the session
-# ID stays the folder name, so naming a run never moves or re-plans anything.
-RUN_FILE = "run.json"
-RUN_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+RUN_NAME = experiment.RUN_NAME
 
 
 @dataclass(frozen=True)
@@ -109,9 +106,7 @@ def matching_sessions(study: Study, model: str) -> list[str]:
 
 
 def _labels(sessions: list[str]) -> str:
-    return ", ".join(
-        f"{session} ({run_name(session)})" if run_name(session) else session for session in sessions
-    )
+    return ", ".join(sessions)
 
 
 def find_session(study: Study, model: str, session: str | None = None) -> str | None:
@@ -130,21 +125,46 @@ def find_session(study: Study, model: str, session: str | None = None) -> str | 
 
 
 def run_name(session: str) -> str | None:
-    """The name given to a session, if it has one."""
-    path = output_directory(session) / RUN_FILE
-    try:
-        return json.loads(path.read_text(encoding="utf-8")).get("name")
-    except (OSError, ValueError, AttributeError):
-        return None
+    """The name given to a session, if it has one: the part before its 32 characters."""
+    return session[:-33] or None
 
 
 def named_session(name: str) -> str | None:
     """The session carrying this run name, if any."""
-    root = experiment.ROOT / "outputs" / "experiment"
-    for path in sorted(root.glob(f"*/{RUN_FILE}")):
+    for path in sorted((experiment.ROOT / "jobs").glob("experiment-*/*/plan.json")):
         if run_name(path.parent.name) == name:
             return path.parent.name
     return None
+
+
+def find_run(target: str) -> str | None:
+    """The session for a run name or a session ID, if there is one."""
+    if re.fullmatch(experiment.SESSION, target) and experiment.session_plans(target):
+        return target
+    return named_session(target)
+
+
+def latest_run() -> str | None:
+    """The study session started most recently."""
+    plans = sorted(
+        (experiment.ROOT / "jobs").glob("experiment-*/*/plan.json"),
+        key=lambda path: path.stat().st_mtime,
+    )
+    return plans[-1].parent.name if plans else None
+
+
+def run_label(session: str) -> str:
+    """What a run is called in Harbor: its name, or the start of its session ID."""
+    return run_name(session) or session[:8]
+
+
+def harbor_jobs(session: str) -> list[Path]:
+    """Bring the run's Harbor job folders under jobs/studies/ up to date."""
+    try:
+        return hub.refresh_run(session, run_label(session))
+    except OSError as error:
+        print(f"Could not update the Harbor view of this run ({error}).")
+        return []
 
 
 def resolve_session(
@@ -405,15 +425,18 @@ def run_study(
     if started:
         trials = trials or study.trials
         session = experiment.new_session(
-            model, study.conditions, list(study.tasks), trials, study.contexts
+            model, study.conditions, list(study.tasks), trials, study.contexts, name
         )
     output = output_directory(session)
     output.mkdir(parents=True, exist_ok=True)
-    if started and name is not None:
-        (output / RUN_FILE).write_text(json.dumps({"name": name}) + "\n", encoding="utf-8")
-    label = f"{session} ({run_name(session)})" if run_name(session) else session
-    print(f"{'Started' if started else 'Continuing'} session {label}.")
+    print(f"{'Started' if started else 'Continuing'} session {session}.")
     print(f"Results will be in {output}")
+    print(f"Watch it in Harbor: bash scripts/bench.sh view {run_label(session)}")
+    harbor_label = run_label(session)
+
+    def show_in_harbor(condition, entry):
+        hub.refresh_job(session, harbor_label, condition, entry.get("context"))
+
     with session_lock(output):
         plans = experiment.session_plans(session)
         if trials is not None:
@@ -427,10 +450,16 @@ def run_study(
         try:
             if done < planned:
                 guard = SpendGuard(output, budget, concurrency, usage) if is_paid(model) else None
-                experiment.resume(session, concurrency=concurrency, before_trial=guard)
+                experiment.resume(
+                    session,
+                    concurrency=concurrency,
+                    before_trial=guard,
+                    after_trial=show_in_harbor,
+                )
         except experiment.Pause as pause:
             print(f"PAUSED: {pause}. Nothing is lost; rerun with a higher --budget to continue.")
         done, planned = progress(experiment.session_plans(session))
+        harbor_jobs(session)
         if not done:
             raise SystemExit("No trial has a reward yet, so there is nothing to score.")
         score_session(study, session, output)

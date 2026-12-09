@@ -1,6 +1,7 @@
 """Documented script paths must keep working after logic moves into the package."""
 
 import csv
+import io
 import subprocess
 import sys
 import tempfile
@@ -114,9 +115,11 @@ class ViewCommandTests(unittest.TestCase):
             self.assertEqual(command[1:], ["view", directory, "--port", "8090"])
 
     def test_a_missing_folder_is_reported_without_starting_the_viewer(self):
-        run, code = self.run_view(str(ROOT / "no-such-folder"))
+        with mock.patch("sys.stderr", io.StringIO()) as stderr:
+            run, code = self.run_view(str(ROOT / "no-such-folder"))
         run.assert_not_called()
-        self.assertIn("No such folder", code)
+        self.assertEqual(code, 2)
+        self.assertIn("No run or folder named", stderr.getvalue())
 
 
 if __name__ == "__main__":
