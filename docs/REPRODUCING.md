@@ -6,7 +6,7 @@ and its details. After setup, benchmark commands go through one launcher,
 
 | I want to | Section |
 | --- | --- |
-| Set up Docker and the benchmark | [Windows](#windows-guided-setup), [macOS](#macos-guided-setup), [any host by hand](#host-setup), then [bootstrap](#bootstrap-and-verify) |
+| Set up Docker and the benchmark | [Windows](#windows-guided-setup), [macOS](#macos-guided-setup) or [Linux](#linux-guided-setup). To do it by hand: [host setup](#host-setup), then [bootstrap](#bootstrap-and-verify) |
 | Run one task with a model | [Run a live model](#run-a-live-model) |
 | Run the whole experiment | [Run the whole study with one command](#run-the-whole-study-with-one-command) |
 | Run the 15 probe tasks | [Privacy probes](PRIVACY_PROBES.md#probe-tasks) |
@@ -75,9 +75,24 @@ for x86_64/amd64 emulation in Docker Desktop settings and rerun. The script
 prints a live-model command that reuses the same environment. Enter the key
 privately as described below.
 
-Platform launchers live under `scripts/setup/`. Put a future Linux launcher in
-`scripts/setup/linux/`. Each launcher should call the shared benchmark runner
-through `scripts/medagentbench.py`, a launcher for `privacy_bench.medagentbench`.
+### Linux guided setup
+
+Install [Docker Engine](https://docs.docker.com/engine/install/) with the
+Compose plugin, start it, and give your account access to it. Then run from the
+repo root:
+
+```bash
+bash scripts/setup/linux/setup-medagentbench.sh
+```
+
+The script checks Git, curl and Docker and tells you what is missing; it does
+not install system packages. It then installs pinned uv and Python under
+`~/.local/share/clinical-agent-privacy` without touching your PATH, and runs
+both oracles.
+
+All three platforms have a setup script under `scripts/setup/<platform>/` that
+does the same job, so `scripts/bench.sh` works the same afterwards. Each one
+ends by running the shared `bootstrap` command of `scripts/medagentbench.py`.
 
 After setup, every MedAgentBench command in this guide goes through one
 launcher, `bash scripts/bench.sh <command> [options]`. It runs

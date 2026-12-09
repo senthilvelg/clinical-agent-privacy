@@ -83,10 +83,10 @@ setup works.
 bash scripts/setup/macos/setup-medagentbench.sh
 ```
 
-**Linux** (Docker Engine with Compose, and uv 0.12.18):
+**Linux** (Docker Engine with the Compose plugin installed and running):
 
 ```bash
-bash scripts/bench.sh bootstrap
+bash scripts/setup/linux/setup-medagentbench.sh
 ```
 
 Setup has worked when both reference runs report reward 1. On Windows, run
