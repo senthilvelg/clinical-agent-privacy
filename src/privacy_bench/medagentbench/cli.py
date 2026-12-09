@@ -27,7 +27,7 @@ from .study import estimate, is_paid, load_study, run_study
 from .tasks import prepare
 
 MODEL_ID = r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.:-]+"
-TASK_ID = r"task[0-9]+_[0-9]+"
+TASK_ID = r"(?:task|probe)[0-9]+_[0-9]+"
 CATEGORY = r"task[0-9]+"
 
 

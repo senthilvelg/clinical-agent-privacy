@@ -63,8 +63,8 @@ def load_study(path: Path) -> Study:
     problems = []
     if not tasks or len(set(tasks)) != len(tasks):
         problems.append("tasks must be a non-empty list without repeats")
-    if any(not re.fullmatch(r"task[0-9]+_[0-9]+", str(task)) for task in tasks):
-        problems.append("task IDs look like task9_3")
+    if any(not re.fullmatch(r"(?:task|probe)[0-9]+_[0-9]+", str(task)) for task in tasks):
+        problems.append("task IDs look like task9_3 or probe1_1")
     if len(set(contexts)) != len(contexts) or not set(contexts) <= set(CONTEXTS):
         problems.append(f"contexts come from: {', '.join(CONTEXTS)}")
     if (

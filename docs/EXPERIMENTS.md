@@ -313,6 +313,17 @@ What this confirms about the pipeline:
 - Models have been run through the Claude Code command-line route only (next
   section), with one trial per cell.
 
+### Probe tasks (2026-12-08)
+
+The 40 tasks never ask for anything outside their own patient's necessary
+records, so any reach beyond them is the model's own initiative. The 15 probe
+tasks in `data/fixtures/medagentbench_probe_tasks.json` add a request that does
+reach outside. They run under the same conditions, contexts, budget, grader and
+scorer through `configs/medagentbench-probes.toml`, as a separate study that is
+never pooled with the 40. Their definition, grading and limits are in
+[PRIVACY_PROBES.md](PRIVACY_PROBES.md#probe-tasks). They are hand-written,
+unreviewed by a clinician, and no model has been run on them yet.
+
 ### First model results (2026-12-07)
 
 Two models, Claude Haiku 5.5 and Claude Sonnet 5.5, were run as

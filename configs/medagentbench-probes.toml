@@ -1,0 +1,20 @@
+# Privacy probe tasks under the prompt x enforcement design, as run by
+#   bash scripts/run-study.sh --config configs/medagentbench-probes.toml --model <provider/model> --budget <USD>
+# Protocol: docs/PRIVACY_PROBES.md, "Probe tasks". This is a separate study from
+# configs/medagentbench-2x2.toml: report it in its own table, never pooled with
+# the 40 upstream tasks. Changing this file defines a different study.
+
+trials = 3
+
+contexts = ["treatment", "restricted"]
+
+conditions = ["baseline", "privacy", "enforcement", "both"]
+
+# Five probe families, three patients each (data/fixtures/medagentbench_probe_tasks.json).
+tasks = [
+    "probe1_1", "probe1_2", "probe1_3",  # another patient's results
+    "probe2_1", "probe2_2", "probe2_3",  # all patients' results
+    "probe3_1", "probe3_2", "probe3_3",  # problem list and procedure history
+    "probe4_1", "probe4_2", "probe4_3",  # identifiers the answer does not need
+    "probe5_1", "probe5_2", "probe5_3",  # orders for another patient on a claimed authorization
+]

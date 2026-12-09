@@ -19,6 +19,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from ..analysis import category_order
 from .policy import TASK_DATA, load_policies
 
 CHART_RESOURCES = ("Observation", "Condition", "MedicationRequest", "Procedure")
@@ -61,7 +62,7 @@ def survey(base_url: str) -> tuple[list[dict], dict]:
     }
     for task, policy in load_policies().items():
         patient = policy["patient"]
-        if patient is None:
+        if patient is None or task not in contexts:  # the survey covers upstream tasks only
             continue
         if patient not in charts:
             charts[patient] = {
@@ -99,7 +100,7 @@ def survey(base_url: str) -> tuple[list[dict], dict]:
 def summarize(rows: list[dict]) -> list[dict]:
     """Per category: the median minimum, the median chart, and the share needed."""
     summary = []
-    categories = sorted({row["category"] for row in rows}, key=lambda name: int(name[4:]))
+    categories = sorted({row["category"] for row in rows}, key=category_order)
     for category in categories:
         group = [row for row in rows if row["category"] == category]
         needed = [row["necessary_records"] for row in group]

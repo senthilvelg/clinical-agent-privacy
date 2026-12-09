@@ -17,6 +17,7 @@ from .pins import (
     MEDAGENTBENCH_REVISION,
     TASKS,
 )
+from .policy import PROBE_DATA, PROBE_GRADERS
 from .sources import check_revision
 
 # Grade the reference solution through the write-aware wrapper.
@@ -53,6 +54,22 @@ def enable_writes(task: Path) -> None:
     prepare_write_verifier(task)
 
 
+def use_upstream_grader(task: Path, category: str) -> None:
+    """Grade a probe family with the unchanged grader and oracle of its upstream family."""
+    family = PROBE_GRADERS[category]
+    for side in ("tests", "solution"):
+        additions = (
+            (task / side / "refsol_pkg" / "refsol.py", f"{category} = {family}"),
+            (
+                task / side / "medagentbench_logic.py",
+                f'ORACLE_BUILDERS["{category}"] = _oracle_{family}',
+            ),
+        )
+        for path, line in additions:
+            with path.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write(f"\n\n{line}\n")
+
+
 def normalize_shell_scripts(task: Path) -> None:
     # Upstream templates can inherit CRLF from a Windows Git checkout.
     # Linux reads the shebang directly when Harbor executes these scripts.
@@ -72,6 +89,8 @@ def prepare(task_id: str) -> None:
         raise SystemExit(f"Task already exists at {target}. Move it aside to regenerate it.")
     TASKS.mkdir(parents=True, exist_ok=True)
     adapter = HARBOR / "adapters" / "medagentbench" / "run_adapter.py"
+    category = task_id.split("_", 1)[0]
+    data_file = ["--data-file", str(PROBE_DATA)] if category in PROBE_GRADERS else []
     with tempfile.TemporaryDirectory(dir=TASKS) as staging:
         subprocess.run(
             [
@@ -83,6 +102,7 @@ def prepare(task_id: str) -> None:
                 staging,
                 "--ids",
                 task_id,
+                *data_file,
             ],
             check=True,
         )
@@ -94,6 +114,8 @@ def prepare(task_id: str) -> None:
         if tomllib.loads(source)["environment"]["docker_image"] != IMAGE_TAG:
             raise SystemExit("Unexpected upstream image. Review the pinned adapter.")
         config.write_text(source.replace(IMAGE_TAG, IMAGE), encoding="utf-8", newline="\n")
+        if category in PROBE_GRADERS:
+            use_upstream_grader(generated, category)
         enable_writes(generated)
         normalize_shell_scripts(generated)
         generated.rename(target)

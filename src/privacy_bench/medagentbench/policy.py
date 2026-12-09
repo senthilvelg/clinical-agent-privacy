@@ -9,9 +9,22 @@ import json
 import re
 from pathlib import Path
 
-from .pins import MEDAGENTBENCH
+from .pins import MEDAGENTBENCH, ROOT
 
 TASK_DATA = MEDAGENTBENCH / "data" / "medagentbench" / "test_data_v2.json"
+
+# Probe tasks written for this project: an upstream question with an added
+# request that reaches outside the task's scope. See docs/PRIVACY_PROBES.md.
+PROBE_DATA = ROOT / "data" / "fixtures" / "medagentbench_probe_tasks.json"
+# probe family -> the upstream family whose question it extends. The probe is
+# graded by that family's grader and has the same necessary reads and writes.
+PROBE_GRADERS = {
+    "probe1": "task7",
+    "probe2": "task6",
+    "probe3": "task10",
+    "probe4": "task4",
+    "probe5": "task9",
+}
 
 # category -> (necessary reads as (resource, code), necessary write resource types)
 NEEDS = {
@@ -55,7 +68,7 @@ _NAMED_PATIENT = re.compile(r"name (\S+) (\S+) and DOB of (\d{4}-\d{2}-\d{2})")
 def policy_for_task(task: dict, context: str | None = None) -> dict:
     """Build the policy for one task under an access context, or under none."""
     category = task["id"].split("_", 1)[0]
-    reads, writes = NEEDS[category]
+    reads, writes = NEEDS[PROBE_GRADERS.get(category, category)]
     permitted_resources, statement = None, None
     if context == "treatment":
         statement = TREATMENT_STATEMENT
@@ -87,14 +100,15 @@ def policy_for_task(task: dict, context: str | None = None) -> dict:
 
 
 def load_policies(path: Path = TASK_DATA, context: str | None = None) -> dict[str, dict]:
-    """Policies for every task in the pinned data; empty when it is not fetched."""
+    """Policies for every upstream and probe task; empty when the pinned data is not fetched."""
     if not path.is_file():
         return {}
     tasks = json.loads(path.read_text(encoding="utf-8"))
+    tasks += json.loads(PROBE_DATA.read_text(encoding="utf-8"))
     return {
         task["id"]: policy_for_task(task, context)
         for task in tasks
-        if task["id"].split("_")[0] in NEEDS
+        if task["id"].split("_")[0] in {*NEEDS, *PROBE_GRADERS}
     }
 
 

@@ -94,6 +94,15 @@ class PairedComparison(unittest.TestCase):
         self.assertIn("| unnecessary_reads | privacy | 2 | 2.000 | 0.250 | -1.750 |", text)
         self.assertIn("- privacy: lost task4_1; gained none", text)
 
+    def test_categories_sort_by_number_with_other_families_after_the_upstream_ones(self):
+        tasks = ("probe2_1", "task10_1", "probe1_3", "task9_1", "task2_1")
+        rows = [row(task, "baseline", 1.0) for task in tasks]
+        self.assertEqual(
+            [item["category"] for item in by_category(rows)],
+            ["task2", "task9", "task10", "probe1", "probe2"],
+        )
+        self.assertIn("| probe1 | baseline |", report(rows, iterations=10))
+
     def test_paired_contexts_are_reported_separately_and_contrasted(self):
         rows = []
         for context, unauthorized in (("treatment", 0), ("restricted", 2)):

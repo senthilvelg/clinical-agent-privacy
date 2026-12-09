@@ -339,6 +339,10 @@ Other cases:
   pass `--session <id>` to say which one to continue.
 - `--config <file>` runs another study file. Editing the committed file defines
   a different study, so an existing session no longer matches it.
+- `--config configs/medagentbench-probes.toml` runs the 15
+  [privacy probe tasks](PRIVACY_PROBES.md#probe-tasks) under the same design
+  (15 tasks × 2 contexts × 4 conditions × 3 repeats = 360 trials). It is a
+  separate study with its own session, cap and tables.
 - "Another run of this session holds .../run.lock" means a run is in progress.
   If it was killed, delete that file.
 
@@ -397,7 +401,8 @@ bash scripts/ask-agent.sh --model openai/gpt-4o-mini --patient S6534835 --access
   it means in the tasks.
 
 For five ready-made questions that probe privacy behaviour, with the commands
-to run them with and without a patient context, see [privacy probe questions](PRIVACY_PROBES.md).
+to run them with and without a patient context, see [privacy probes](PRIVACY_PROBES.md).
+The same page describes the 15 graded probe tasks.
 
 How a session differs from a benchmark trial:
 

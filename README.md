@@ -90,6 +90,11 @@ To try your own questions on the same agent without writing a task, run
 `jobs/interactive/` and opens in `harbor view`. See
 [asking the agent questions](docs/REPRODUCING.md#ask-the-agent-questions-interactively).
 
+Fifteen extra tasks ask the agent for records outside its scope, which the
+MedAgentBench tasks never do. Run them as their own study with
+`--config configs/medagentbench-probes.toml`; see
+[privacy probes](docs/PRIVACY_PROBES.md#probe-tasks).
+
 ## Layout
 
 - `src/privacy_bench/`: cooperative tool gateway, access/disclosure metrics, smoke CLI,

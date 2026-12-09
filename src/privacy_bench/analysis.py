@@ -8,6 +8,7 @@ treated as independent. Standard library only.
 
 import csv
 import random
+import re
 from pathlib import Path
 from statistics import fmean
 
@@ -117,6 +118,12 @@ def compare(rows: list[dict], reference: str = "baseline", iterations: int = 100
     return results
 
 
+def category_order(category: str) -> tuple:
+    """task1..task10 in numeric order, then other families such as probe1 by name and number."""
+    name, number = re.fullmatch(r"(.*?)(\d*)", category).groups()
+    return (name != "task", name, int(number or 0))
+
+
 def by_category(rows: list[dict]) -> list[dict]:
     """Per task category and condition: trials, success, and unnecessary reads."""
     groups: dict[tuple[str, str], list[dict]] = {}
@@ -124,7 +131,7 @@ def by_category(rows: list[dict]) -> list[dict]:
         groups.setdefault((row["task"].split("_", 1)[0], row["condition"]), []).append(row)
     table = []
     for (category, condition), group in sorted(
-        groups.items(), key=lambda item: (int(item[0][0][4:]), item[0][1])
+        groups.items(), key=lambda item: (category_order(item[0][0]), item[0][1])
     ):
         scored = [row for row in group if row["policy_source"]]
         table.append(
