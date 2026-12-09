@@ -15,6 +15,7 @@ average trial in reserve per concurrent trial. A local route (`control/`,
 import json
 import os
 import re
+import time
 import tomllib
 import urllib.request
 from collections import Counter
@@ -35,6 +36,9 @@ from .policy import CONTEXTS, load_policies
 # (checked 2026-12-08): `data.usage` is the credit the key has used, in USD.
 USAGE_URL = "https://openrouter.ai/api/v1/key"
 LEDGER = "spend.json"
+# Seconds to wait between tries at reading the key's usage: a short network
+# outage should not pause a run. About two minutes in all.
+USAGE_RETRY_WAITS = (5, 10, 20, 40, 45)
 RUN_NAME = experiment.RUN_NAME
 
 
@@ -232,14 +236,18 @@ def key_usage() -> float:
     if not key:
         raise SystemExit("Set OPENROUTER_API_KEY in your shell before running a paid model.")
     request = urllib.request.Request(USAGE_URL, headers={"Authorization": f"Bearer {key}"})
-    try:
-        with urllib.request.urlopen(request, timeout=15) as response:
-            return float(json.load(response)["data"]["usage"])
-    except (OSError, KeyError, TypeError, ValueError) as error:
-        # Without a reading the cap cannot be checked, so nothing more is launched.
-        raise experiment.Pause(
-            f"could not read OpenRouter usage ({type(error).__name__})"
-        ) from None
+    for wait in (*USAGE_RETRY_WAITS, None):
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return float(json.load(response)["data"]["usage"])
+        except (OSError, KeyError, TypeError, ValueError) as error:
+            if wait is None:
+                # Without a reading the cap cannot be checked, so nothing more is launched.
+                raise experiment.Pause(
+                    f"could not read OpenRouter usage ({type(error).__name__})"
+                ) from None
+            time.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def read_ledger(directory: Path) -> dict:

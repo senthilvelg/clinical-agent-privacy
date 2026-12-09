@@ -237,5 +237,33 @@ class StudyRunTests(unittest.TestCase):
         self.assertEqual(len(self.launched), 2)
 
 
+class KeyUsageTests(unittest.TestCase):
+    def read(self, outcomes):
+        def reply(*_, **__):
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return io.BytesIO(json.dumps({"data": {"usage": outcome}}).encode())
+
+        with (
+            mock.patch.dict(study.os.environ, {"OPENROUTER_API_KEY": "k"}),
+            mock.patch.object(study.urllib.request, "urlopen", side_effect=reply),
+            mock.patch.object(study.time, "sleep") as sleep,
+        ):
+            try:
+                return study.key_usage(), sleep.call_count
+            except experiment.Pause as pause:
+                return str(pause), sleep.call_count
+
+    def test_a_short_outage_is_retried_and_does_not_pause_the_run(self):
+        self.assertEqual(self.read([OSError("dns"), OSError("dns"), 3.5]), (3.5, 2))
+
+    def test_a_lasting_outage_pauses_after_every_retry(self):
+        tries = len(study.USAGE_RETRY_WAITS) + 1
+        message, slept = self.read([OSError("dns")] * tries)
+        self.assertIn("could not read OpenRouter usage (OSError)", message)
+        self.assertEqual(slept, tries - 1)
+
+
 if __name__ == "__main__":
     unittest.main()
