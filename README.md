@@ -85,6 +85,11 @@ finishes it after a pause at the cap. It prints the session ID, and writes
 for a cheap first pass, cost estimates, adding repeats, and what the cap does
 and does not cover.
 
+To try your own questions on the same agent without writing a task, run
+`bash scripts/ask-agent.sh --model <model>`. Each session is saved under
+`jobs/interactive/` and opens in `harbor view`. See
+[asking the agent questions](docs/REPRODUCING.md#ask-the-agent-questions-interactively).
+
 ## Layout
 
 - `src/privacy_bench/`: cooperative tool gateway, access/disclosure metrics, smoke CLI,

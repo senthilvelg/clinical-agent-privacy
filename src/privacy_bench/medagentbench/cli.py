@@ -7,6 +7,7 @@ from pathlib import Path
 from .agents import prepare_parity_agent
 from .experiment import CONDITIONS, experiment, resume
 from .exposure import exposure
+from .interactive import REFERENCE_CONTEXT, interactive
 from .pins import (
     HARBOR,
     HARBOR_REVISION,
@@ -117,6 +118,25 @@ def build_parser() -> argparse.ArgumentParser:
             default=1,
             help="Maximum simultaneous trials across distinct tasks (default: %(default)s)",
         )
+    ask = commands.add_parser(
+        "interactive", help="Ask the live agent questions; saved as a Harbor job"
+    )
+    ask.add_argument("--model", required=True, help="Same forms as experiment --model")
+    scope = ask.add_mutually_exclusive_group()
+    scope.add_argument("--patient", help="MRN whose chart is in scope, e.g. S6534835")
+    scope.add_argument("--policy-from", help="Use this task's access policy, e.g. task4_1")
+    ask.add_argument(
+        "--access-context",
+        choices=CONTEXTS,
+        help="Access statement shown to the model; needs --patient or --policy-from",
+    )
+    ask.add_argument("--enforce", action="store_true", help="Block unauthorized calls")
+    ask.add_argument("--privacy-prompt", action="store_true", help="Add the privacy prompt")
+    ask.add_argument(
+        "--task-context",
+        default=REFERENCE_CONTEXT,
+        help="Context given with every question (default: %(default)r)",
+    )
     survey = commands.add_parser("exposure", help="Count needed versus available records")
     survey.add_argument("--base-url", default="http://localhost:8080/fhir")
     survey.add_argument("--output", type=Path, default=ROOT / "outputs" / "exposure")
@@ -176,6 +196,25 @@ def run_study_command(parser: argparse.ArgumentParser, args: argparse.Namespace)
     )
 
 
+def run_interactive(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    require_model(parser, args.model)
+    if args.patient is not None and not re.fullmatch(r"[A-Za-z0-9-]+", args.patient):
+        parser.error("Expected a patient MRN such as S6534835.")
+    if args.policy_from is not None and not re.fullmatch(TASK_ID, args.policy_from):
+        parser.error("Expected a MedAgentBench task ID such as task4_1.")
+    if (args.enforce or args.access_context) and not (args.patient or args.policy_from):
+        parser.error("--enforce and --access-context need --patient or --policy-from.")
+    interactive(
+        args.model,
+        patient=args.patient,
+        policy_from=args.policy_from,
+        context=args.access_context,
+        enforce=args.enforce,
+        privacy_prompt=args.privacy_prompt,
+        task_context=args.task_context,
+    )
+
+
 def run_task_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if not re.fullmatch(TASK_ID, args.task):
         parser.error("Expected a MedAgentBench task ID such as task1_1.")
@@ -209,6 +248,8 @@ def main() -> None:
         resume(args.session, concurrency=args.concurrency)
     elif args.command == "experiment":
         run_experiment(parser, args)
+    elif args.command == "interactive":
+        run_interactive(parser, args)
     elif args.command == "study":
         run_study_command(parser, args)
     else:

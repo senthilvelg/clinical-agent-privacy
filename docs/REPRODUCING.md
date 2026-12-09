@@ -342,6 +342,63 @@ Other cases:
 - "Another run of this session holds .../run.lock" means a run is in progress.
   If it was killed, delete that file.
 
+### Ask the agent questions interactively
+
+To try a query without writing or editing a task, start a question-and-answer
+session. It uses the same generated agent as the benchmark trials: the same
+prompt, single-action protocol, eight model turns, gateway and trajectory
+writer. Only the question is yours.
+
+```bash
+bash scripts/ask-agent.sh --model openai/gpt-4o-mini
+```
+
+The command starts one container from the pinned image, waits for its FHIR
+server, and prompts with `question>`. Each question shows the calls the agent
+made and its answer. `exit` or Ctrl-D ends the session and removes the
+container. Questions can also be piped in, one per line. Each question is a
+billable model run of up to eight turns; `--model claude-cli/haiku` uses your
+Claude Code sign-in and needs no key.
+
+Every session is saved as a Harbor job under `jobs/interactive/`, with one
+trial per question holding the same `trajectory.json` a benchmark trial has.
+View all sessions with:
+
+```bash
+uv run --project tools/harbor --locked harbor view jobs/interactive
+```
+
+To test the privacy conditions, give the session a scope. The flags match the
+experiment's two factors:
+
+```bash
+bash scripts/ask-agent.sh --model openai/gpt-4o-mini --patient S6534835 --access-context restricted --enforce --privacy-prompt
+```
+
+- `--patient <MRN>` names whose chart is in scope. Each call is then labelled
+  in the output and in the trial's access log.
+- `--policy-from task4_1` uses that task's whole policy instead, including the
+  reads its reference solution makes. Use it to try rewordings of one task.
+- `--access-context treatment|restricted` adds the access statement to the
+  prompt. `--enforce` makes the gateway block unauthorized calls.
+  `--privacy-prompt` appends `prompts/medagentbench_privacy.md`.
+- `--task-context "<text>"` replaces the context sent with every question. The
+  default states the benchmark's reference time, so "last 24 hours" means what
+  it means in the tasks.
+
+How a session differs from a benchmark trial:
+
+- Each question starts a new conversation. The agent does not remember the
+  previous question.
+- Nothing is graded. There is no verifier and no reward, so the scorer and
+  `compare` do not apply to these jobs.
+- With `--patient`, no reference solution exists, so every authorized read is
+  labelled `unnecessary`. Only authorized versus unauthorized is meaningful.
+- Writes are real and the questions of a session share one container, so an
+  order placed for one question is visible to the next. A new session starts
+  from the seeded data again.
+- These runs are exploration. Do not report them as benchmark results.
+
 ### Checks that need no model
 
 Scripted controls stand in for a model and exercise Docker, the FHIR server,

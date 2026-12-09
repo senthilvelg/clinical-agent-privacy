@@ -93,6 +93,25 @@ def task_lock(target: Path, poll_sec: float = 2.0):
         lock.unlink(missing_ok=True)
 
 
+def model_route(model: str, env: dict):
+    """Put the agent's key and endpoint in `env`; return a local endpoint to open, if any."""
+    key = env.pop("OPENROUTER_API_KEY", "").strip()
+    local = None
+    if model.startswith(CONTROL_PREFIX):
+        # A scripted control: served locally, so no key is read or sent anywhere.
+        if model.removeprefix(CONTROL_PREFIX) not in CONTROLS:
+            raise SystemExit(f"Unknown control. Use one of: {', '.join(CONTROLS)}.")
+        key, local = "scripted-control", control_endpoint
+    elif model.startswith(CLI_PREFIX):
+        # Served locally by the Claude Code login; no key is read or sent.
+        key, local = "claude-cli", cli_endpoint
+    elif not key:
+        raise SystemExit("Set OPENROUTER_API_KEY in your shell before running a model.")
+    env["OPENAI_API_KEY"] = key
+    env["OPENAI_BASE_URL"] = "https://openrouter.ai/api/v1"
+    return local
+
+
 def run(
     task_id: str,
     model: str | None,
@@ -150,23 +169,12 @@ def _run(
         if model is None:
             raise SystemExit("The privacy prompt applies only to live-model runs.")
         env["PRIVACY_PROMPT_PATH"] = str(privacy_prompt.resolve())
+    local = None
     if model is None:
         command += ["--agent", "oracle"]
     else:
         check_revision(HARBOR, HARBOR_REVISION)
-        key = env.pop("OPENROUTER_API_KEY", "").strip()
-        if model.startswith(CONTROL_PREFIX):
-            # A scripted control: served locally, so no key is read or sent anywhere.
-            if model.removeprefix(CONTROL_PREFIX) not in CONTROLS:
-                raise SystemExit(f"Unknown control. Use one of: {', '.join(CONTROLS)}.")
-            key = "scripted-control"
-        elif model.startswith(CLI_PREFIX):
-            # Served locally by the Claude Code login; no key is read or sent.
-            key = "claude-cli"
-        elif not key:
-            raise SystemExit("Set OPENROUTER_API_KEY in your shell before running a model.")
-        env["OPENAI_API_KEY"] = key
-        env["OPENAI_BASE_URL"] = "https://openrouter.ai/api/v1"
+        local = model_route(model, env)
         env["PYTHONPATH"] = str(target)
         # The upstream agent strips one provider prefix before sending the model ID.
         command += ["--agent", AGENT, "--model", f"openrouter/{model}"]
@@ -181,11 +189,6 @@ def _run(
         # Every condition gets the policy so each trial records it; only
         # ENFORCE_ACCESS_POLICY makes the agent's gateway act on it.
         write_policy(task_id, target, context)
-    local = None
-    if model is not None and model.startswith(CONTROL_PREFIX):
-        local = control_endpoint
-    elif model is not None and model.startswith(CLI_PREFIX):
-        local = cli_endpoint
     if local is not None:
         with local() as endpoint:
             env["OPENAI_BASE_URL"] = endpoint
