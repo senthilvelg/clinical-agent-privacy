@@ -21,7 +21,7 @@ from .pins import (
     TASKS,
 )
 from .policy import CONTEXTS
-from .runner import run
+from .runner import run, view
 from .sources import check_revision, doctor, fetch_source
 from .study import estimate, is_paid, load_study, run_study
 from .tasks import prepare
@@ -147,6 +147,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         help="Output limit per model reply for this session (benchmark trials use 2048)",
     )
+    viewer = commands.add_parser("view", help="Open Harbor's viewer on saved runs")
+    viewer.add_argument(
+        "folder", nargs="?", type=Path, default=Path("jobs"), help="default: %(default)s"
+    )
+    viewer.add_argument("--port", type=int, help="Port for the viewer")
     survey = commands.add_parser("exposure", help="Count needed versus available records")
     survey.add_argument("--base-url", default="http://localhost:8080/fhir")
     survey.add_argument("--output", type=Path, default=ROOT / "outputs" / "exposure")
@@ -254,6 +259,8 @@ def main() -> None:
         print(f"Prepared {PARITY_AGENT}")
     elif args.command == "bootstrap":
         bootstrap(args.prepare_only)
+    elif args.command == "view":
+        raise SystemExit(view(args.folder, args.port))
     elif args.command == "exposure":
         exposure(args.base_url, args.output)
     elif args.command == "resume":

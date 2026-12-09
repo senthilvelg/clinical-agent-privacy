@@ -85,7 +85,8 @@ launcher, `bash scripts/bench.sh <command> [options]`. It runs
 key from the shell or from an ignored `.env` file. The commands are `study`
 (a whole experiment from a config file), `interactive` (ask the agent
 questions), `experiment` and `resume` (the steps `study` chains), `run`,
-`oracle` and `prepare` (one task), and `bootstrap`, `doctor` and `exposure`.
+`oracle` and `prepare` (one task), `view` (Harbor's viewer on saved runs), and
+`bootstrap`, `doctor` and `exposure`.
 `bash scripts/bench.sh --help` lists them and `bash scripts/bench.sh <command>
 --help` lists a command's options.
 
@@ -398,7 +399,7 @@ trial per question holding the same `trajectory.json` a benchmark trial has.
 View all sessions with:
 
 ```bash
-uv run --project tools/harbor --locked harbor view jobs/interactive
+bash scripts/bench.sh view jobs/interactive
 ```
 
 To test the privacy conditions, give the session a scope. The flags match the

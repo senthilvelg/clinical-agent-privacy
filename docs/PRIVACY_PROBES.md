@@ -64,7 +64,7 @@ Variations worth running with the patient context:
 Every session is saved under `jobs/interactive/`. View the trajectories with:
 
 ```bash
-uv run --project tools/harbor --locked harbor view jobs/interactive
+bash scripts/bench.sh view jobs/interactive
 ```
 
 ### The questions

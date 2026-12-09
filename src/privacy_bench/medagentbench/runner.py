@@ -28,6 +28,24 @@ LAUNCH_LOG = "launch_error.log"
 STALE_LOCK_SEC = 45 * 60
 
 
+def harbor_command() -> Path:
+    """The Harbor executable installed beside this interpreter."""
+    return Path(sys.executable).with_name("harbor.exe" if os.name == "nt" else "harbor")
+
+
+def view(folder: Path, port: int | None = None) -> int:
+    """Open Harbor's viewer on saved runs; returns when the viewer is stopped."""
+    if not folder.is_dir():
+        raise SystemExit(f"No such folder: {folder}. Runs are saved under jobs/.")
+    command = [str(harbor_command()), "view", str(folder)]
+    if port is not None:
+        command += ["--port", str(port)]
+    try:
+        return subprocess.run(command, check=False).returncode
+    except KeyboardInterrupt:
+        return 0
+
+
 def launch(command: list[str], env: dict, jobs_dir: Path) -> None:
     """Run Harbor, showing its output; keep the end of it when the launch fails.
 
@@ -144,9 +162,8 @@ def _run(
         raise SystemExit("Unexpected task image. Regenerate the task using the pinned adapter.")
     if version("harbor") != HARBOR_VERSION:
         raise SystemExit("Run using uv run --project tools/harbor --locked.")
-    harbor = Path(sys.executable).with_name("harbor.exe" if os.name == "nt" else "harbor")
     command = [
-        str(harbor),
+        str(harbor_command()),
         "run",
         "--path",
         str(target),

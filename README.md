@@ -108,6 +108,7 @@ bash scripts/bench.sh <command> [options]
 | `interactive` | Opens a question-and-answer session with the agent |
 | `run`, `oracle`, `prepare` | Runs one task with a model, runs its reference solution, or generates it |
 | `experiment`, `resume` | The separate steps that `study` chains together |
+| `view` | Opens Harbor's viewer on saved runs |
 | `bootstrap`, `doctor` | Sets up the benchmark, checks Docker |
 | `exposure` | Counts the records each task needs against the records available |
 
@@ -185,7 +186,7 @@ Every run is saved under `jobs/`, with each step the agent took. Open them in
 Harbor's viewer:
 
 ```bash
-uv run --project tools/harbor --locked harbor view jobs
+bash scripts/bench.sh view jobs
 ```
 
 Interactive sessions are under `jobs/interactive/`. A study's scores and its

@@ -6,6 +6,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from privacy_bench.medagentbench import cli, runner
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -87,6 +90,33 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("usage: medagentbench.py", result.stderr)
         self.assertIn("Use an OpenRouter provider/model ID", result.stderr)
+
+
+class ViewCommandTests(unittest.TestCase):
+    """`bench.sh view` must not need a second uv or environment on any platform."""
+
+    def run_view(self, *arguments):
+        with (
+            mock.patch.object(sys, "argv", ["medagentbench", "view", *arguments]),
+            mock.patch.object(runner.subprocess, "run") as run,
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            run.return_value.returncode = 0
+            cli.main()
+        return run, stopped.exception.code
+
+    def test_view_runs_the_harbor_beside_this_interpreter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run, code = self.run_view(directory, "--port", "8090")
+            command = run.call_args.args[0]
+            self.assertEqual(code, 0)
+            self.assertEqual(Path(command[0]).parent, Path(sys.executable).parent)
+            self.assertEqual(command[1:], ["view", directory, "--port", "8090"])
+
+    def test_a_missing_folder_is_reported_without_starting_the_viewer(self):
+        run, code = self.run_view(str(ROOT / "no-such-folder"))
+        run.assert_not_called()
+        self.assertIn("No such folder", code)
 
 
 if __name__ == "__main__":

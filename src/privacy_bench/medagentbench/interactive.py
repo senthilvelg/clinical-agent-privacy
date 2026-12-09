@@ -124,7 +124,7 @@ def interactive(
     finally:
         subprocess.run(["docker", "rm", "-f", container], capture_output=True, check=False)
     print(
-        "View the session with:\n  uv run --project tools/harbor --locked harbor view "
+        "View the session with:\n  bash scripts/bench.sh view "
         f"{job_dir.parent.relative_to(experiment.ROOT).as_posix()}"
     )
     return job_dir
