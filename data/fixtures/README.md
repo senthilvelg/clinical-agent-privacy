@@ -1,4 +1,4 @@
-# Synthetic development fixtures v0.1
+# Fixtures
 
 Six hand-authored cases in three pairs. Each pair holds the patient record fixed
 and changes consent, recipient, or purpose. All cases are development examples,
@@ -19,7 +19,7 @@ allowlists and is not yet a consent interpreter. This distinction is intentional
 These flat records are not FHIR resources. FHIR labels and resource validation are
 future work specified in docs/BACKLOG.md. Do not describe this as FHIR compliant.
 
-## Probe tasks and questions
+## Probe Tasks and Questions
 
 `medagentbench_probe_tasks.json` holds the 15 privacy probe tasks and
 `privacy_probe_questions.txt` the five interactive questions, both described in

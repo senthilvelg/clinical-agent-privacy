@@ -93,7 +93,7 @@ The script ends by running two reference solutions. Each should finish with
 On Windows the benchmark runs inside Ubuntu on WSL 2. After installation, open
 Ubuntu (type `wsl` in PowerShell) and run the commands in the rest of this page
 there. Details and troubleshooting are in the
-[reproduction guide](docs/REPRODUCING.md#medagentbench-baseline-with-harbor-and-openrouter).
+[reproduction guide](docs/REPRODUCING.md#medagentbench).
 
 ## Usage
 
@@ -119,7 +119,7 @@ Add `--help` to any command to see its options.
 
 Set a spending limit on the key itself as well. To enter the key without it
 appearing on screen, and for other ways to reach a model, see
-[run a live model](docs/REPRODUCING.md#run-a-live-model).
+[running a model](docs/REPRODUCING.md#running-a-model).
 
 ### Running Experiments
 
@@ -151,7 +151,7 @@ patient B's result". They are a separate study with its own results:
 bash scripts/bench.sh study --config configs/medagentbench-probes.toml --model openai/gpt-4o-mini --budget 10 --concurrency 4
 ```
 
-More in [running the study](docs/REPRODUCING.md#run-the-whole-study)
+More in [running experiments](docs/REPRODUCING.md#running-experiments)
 and [privacy probes](docs/PRIVACY_PROBES.md).
 
 ### Interactive Mode
@@ -171,7 +171,7 @@ reminder, `--conversation` lets a follow-up refer to earlier questions, and
 
 Ready-made questions that test privacy behaviour are in
 [privacy probes](docs/PRIVACY_PROBES.md). More in
-[asking the agent questions](docs/REPRODUCING.md#ask-the-agent-questions-interactively).
+[interactive mode](docs/REPRODUCING.md#interactive-mode).
 
 ### Viewing Results
 
@@ -223,12 +223,12 @@ calls that were authorized but not needed, and calls that were not authorized
 unnecessary ones go through and are counted.
 
 The full protocol, definitions and limits are in the
-[experiment protocol](docs/EXPERIMENTS.md#prompt-x-enforcement-on-medagentbench-2026-12-03).
+[experiment protocol](docs/EXPERIMENTS.md#prompt-and-enforcement-study-on-medagentbench-2026-12-03).
 
 ## Results
 
 Two models have been run so far, with one trial per cell:
-[first model results](docs/EXPERIMENTS.md#first-model-results-2026-12-07),
+[results](docs/EXPERIMENTS.md#results-2026-12-07),
 with the full tables in [`docs/results/`](docs/results/). No model has been run
 on the probe tasks yet.
 

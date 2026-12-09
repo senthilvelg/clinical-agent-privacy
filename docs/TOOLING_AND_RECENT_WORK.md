@@ -1,11 +1,11 @@
-# Tooling and recent work - checked 2026-10-31
+# Tooling and Related Work (2026-10-31)
 
 This supplements RESEARCH.md for the existing project. Recommendations are design
 judgments based on the linked primary documentation and papers; integrations and
 published findings below have not been independently reproduced here. No new
 dependencies or services were installed for this follow-up.
 
-## Recommended stack and sequence
+## Recommended Stack
 
 1. Keep Harbor for evaluation orchestration, container tasks, verification and
    trajectory artifacts. Start with local artifacts; add a dashboard when runs
@@ -23,7 +23,7 @@ dependencies or services were installed for this follow-up.
    FHIR only when testing real FHIR behavior becomes necessary. Retain the planned
    MedAgentBench adapter as a distinct utility-validation milestone.
 
-## What Harbor observability actually provides
+## Harbor Observability
 
 [Official plugins](https://docs.harborframework.com/plugins/existing-plugins)
 include LangSmith and ATIF-to-OpenTelemetry. The former maps jobs to experiments;
@@ -50,7 +50,7 @@ must be tested rather than inferred from shared OTel terminology. The
 [Harbor Langfuse RFC](https://github.com/harbor-framework/harbor/issues/3042)
 was still open when inspected; do not describe it as a shipped official plugin.
 
-## Tools worth considering, with boundaries
+## Other Tools
 
 [PydanticAI](https://ai.pydantic.dev/) is my first framework candidate for this
 small Python project. Typed schemas help validate tool arguments, but do not
@@ -77,7 +77,7 @@ server infrastructure; validate the chosen release and R4 configuration and pin
 container digests. A full server adds setup overhead, so introduce it after the
 policy and tool contracts stabilize.
 
-## Reading priorities and concrete uses
+## Related Work
 
 **ToolPrivacyBench - 26 June 2026.**
 [Paper](https://arxiv.org/html/2606.28061v1).
@@ -133,7 +133,7 @@ reliability. Review code, task construction, judging and limitations before rely
 on their reported performance. PrivacyLens and MedAgentBench remain foundational
 references despite being older.
 
-## Revised contribution candidate
+## Proposed Contribution
 
 Trajectory-level privacy, purpose-bound disclosure, and multi-agent healthcare
 leakage already have close precedents. A more defensible candidate contribution is:

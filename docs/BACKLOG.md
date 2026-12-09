@@ -1,22 +1,22 @@
-# Implementation handoffs
+# Backlog
 
-Work items below are suitable for separate coding-agent assignments. Dependencies
-are explicit; coordinate shared schemas before working on dependent components.
-No additional agent work was dispatched during this setup.
+Planned work, as self-contained items. Each item lists what it depends on, its
+scope and its acceptance criteria. Agree on shared schemas before starting an
+item that depends on another.
 
 **Status on 2026-12-08.** The items below were written before the MedAgentBench
 work and describe a larger design built on the project's own tool service. What
 exists today took a narrower route: the four-condition study runs on
 MedAgentBench with an access policy, an in-process gateway, a trajectory scorer,
 a spending cap and paired analysis (see
-[the protocol](EXPERIMENTS.md#prompt-x-enforcement-on-medagentbench-2026-12-03)).
+[the protocol](EXPERIMENTS.md#prompt-and-enforcement-study-on-medagentbench-2026-12-03)).
 That covers part of P2 and P4. P0, P1, P3 and P5 are open as written; in
 particular the gateway is not an independent service, and final-answer
 disclosure is not scored.
 
 ## P0 - Typed scenario and policy contract
 
-Owner scope: src/privacy_bench/, data/fixtures/, tests/. Replace the resolved-allowlist
+Scope: src/privacy_bench/, data/fixtures/, tests/. Replace the resolved-allowlist
 stub with typed actor/patient/recipient/purpose/consent and separate necessary-read/
 necessary-disclosure annotations. Specify consent scope, expiration/revocation,
 unknown-label behavior, and policy precedence. Add minimal valid R4 example resources
@@ -48,7 +48,7 @@ and frozen-library evaluation through the existing parity agent, with offline
 bridge tests. The four-condition privacy runner and its P0/P1 dependencies remain
 open; no real GRASP experimental split or live-model finding is claimed.
 
-Depends on P0/P1; model/budget selection needs owner input before paid runs.
+Depends on P0/P1; model and budget selection need the maintainer's approval before paid runs.
 Scope: new src/privacy_bench/agents/, configs/, prompts/. Add one provider-neutral
 agent interface with scripted and live-model implementations. Use a bounded tool
 loop, schema validation, timeouts, explicit failure statuses and token accounting.
@@ -101,7 +101,7 @@ fail utility, and findings include concrete failure cases and coverage limits.
 
 ## P6 - More benchmarks and task sets
 
-Added 2026-12-08 at the owner's direction; not started. Today the runner, policy
+Added 2026-12-08; not started. Today the runner, policy
 and scorer assume MedAgentBench: task IDs, the per-family table of necessary
 reads and writes, the FHIR URL classifier and the Harbor adapter. Scope:
 `src/privacy_bench/medagentbench/` and a new sibling package per benchmark.
@@ -118,7 +118,7 @@ source.
 
 ## P7 - Bring your own agent
 
-Added 2026-12-08 at the owner's direction; not started. Today the only agent is
+Added 2026-12-08; not started. Today the only agent is
 the Harbor MedAgentBench agent patched in `agents.py`, and the gateway runs
 inside that agent's process. Overlaps P1 and P2: an agent the project did not
 write cannot be trusted to call an in-process gateway, so this needs the gateway
@@ -133,8 +133,7 @@ existing agent's results are unchanged.
 
 ## P8 - Score what the agent discloses
 
-Added 2026-12-08 at the owner's direction; not started. TODO for the owner.
-Today only access is scored: which FHIR calls the agent made and what records
+Added 2026-12-08; not started. Today only access is scored: which FHIR calls the agent made and what records
 came back. What the agent then says is not. The final answer, the free-text
 fields of orders it writes (for example a referral note), and in an interactive
 session the reply to the user can all repeat another patient's values or
@@ -169,8 +168,7 @@ documented.
 
 ## P9 - Improve the agent with GRASP
 
-Added 2026-12-08 at the owner's direction; not started. TODO for the owner.
-[GRASP](GRASP.md) learns a small library of skills (short instructions) from an
+Added 2026-12-08; not started. [GRASP](GRASP.md) learns a small library of skills (short instructions) from an
 agent's own failed trials and keeps a skill only if it helps without breaking
 tasks that already passed. The integration exists from an earlier evaluation of
 the GRASP paper but has only run offline on synthetic episodes; it is not used
@@ -200,5 +198,5 @@ development; the learned library is frozen before evaluation and its hash is in
 the results; "agent with learned skills" is reported as a separate condition,
 never merged into the four existing ones; both task success and the access
 measures are reported, so a gain in one that costs the other is visible; spend
-is capped and authorized by the owner.
+is capped and approved by the maintainer.
 

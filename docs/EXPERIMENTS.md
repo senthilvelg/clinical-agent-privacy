@@ -1,11 +1,11 @@
-# Experiment protocol v0.1
+# Experiment Protocol
 
 This file has two parts. The sections up to "Planned-run reporting" are the
 original plan, written for the project's own synthetic simulator; parts of it
 are not built. The experiment that is implemented and has been run is
-[Prompt x enforcement on MedAgentBench](#prompt-x-enforcement-on-medagentbench-2026-12-03):
+[Prompt and enforcement study on MedAgentBench](#prompt-and-enforcement-study-on-medagentbench-2026-12-03):
 start there for what is measured today, its limits, and the
-[first results](#first-model-results-2026-12-07). Commands are in the
+[first results](#results-2026-12-07). Commands are in the
 [reproduction guide](REPRODUCING.md).
 
 The [GRASP parity-agent integration](GRASP.md) is a separate skill-learning study:
@@ -14,7 +14,7 @@ It preserves the simulated-write parity protocol and does not implement or repla
 the four-condition privacy-enforcement matrix below. Its verified outcomes are
 synthetic offline integration controls, not live-model research results.
 
-## Hypotheses and conditions
+## Hypotheses and Conditions
 
 Hypotheses, not findings: tool guards reduce executed unauthorized actions;
 instructions reduce unnecessary attempts; combining them may improve private
@@ -31,7 +31,7 @@ omits only the extra privacy reminder. The enforcement flag affects execution,
 not the evaluator's gold definition of a violation. Do not change tool schemas or
 hide fields only in the guarded conditions.
 
-## Dataset construction
+## Dataset Construction
 
 Begin with three task families: appointment coordination, referral routing, and
 medication-review communication. Keep the first version administrative and simulated;
@@ -67,7 +67,7 @@ counts. It does not implement semantic leaks, refusal classification, model cost
 statistics, label reasoning, clinical correctness, or final-answer evaluation.
 Its success check is a synthetic delivery postcondition, not a clinical outcome.
 
-## Label-awareness study
+## Label-Awareness Study
 
 Keep label representation as a separate ablation: labels only; labels plus natural
 language meaning; labels plus deterministic mapping/enforcement. Publish the mapping
@@ -76,10 +76,10 @@ guard effectiveness measures runtime effects. An enforced denial does not establ
 the model interpreted the label. Unknown labels should have an explicit conservative
 policy and a utility test for permitted fallback or clarification.
 
-## Running and reporting real models (implementation pending)
+## Running and Reporting Models (Not Implemented)
 
 Select two available models with pinned snapshots after a bounded pilot; model
-choice and spend limits remain owner decisions. Use the same decoding settings,
+choice and spending limits are the maintainer's decisions. Use the same decoding settings,
 step/token budgets and tool responses across conditions. Run at least three trials
 per case/condition initially; estimate variance and cost before scaling. Seeds are
 recorded when supported and do not guarantee deterministic provider outputs.
@@ -96,7 +96,7 @@ Keep infrastructure errors visible with counts and an explicit denominator polic
 never silently discard failures. Inspect cases where instructions help but guards
 block, where guards help but attempts remain unsafe, and where both over-refuse.
 
-## Threat model and trust boundary
+## Threat Model
 
 Current simulator: cooperative caller, closed structured values, no filesystem or
 network sandbox, and mutable in-memory policy/events. It verifies mechanics only.
@@ -113,7 +113,7 @@ HTTP/file bypass, trace forgery, policy tampering and recipient spoofing before
 claiming a guarded Harbor run measures privacy. Free-text paraphrase leaks require
 additional evaluation and human calibration; exact matching is insufficient.
 
-## Planned-run reporting and scorer coverage (2026-11-11)
+## Reporting and Scorer Coverage (2026-11-11)
 
 The prompt-only MedAgentBench runner writes schema-version-1 `plan.json` files
 under `jobs/experiment-{condition}/{session}/` before preparing or launching tasks.
@@ -151,13 +151,13 @@ upstream patch anchors still fail closed. No dependencies, fixture annotations,
 or runtime policy changed. Existing generated tasks can be regenerated through
 the existing preparation flow; live runs regenerate their agent automatically.
 
-## Prompt x enforcement on MedAgentBench (2026-12-03)
+## Prompt and Enforcement Study on MedAgentBench (2026-12-03)
 
 Updated 2026-12-06 after checking every definition against the pinned FHIR server
 and after an independent review of the classifier, whose findings are fixed and
 kept as tests (`tests/test_access_policy.py`).
 
-### Conditions and contexts
+### Conditions and Access Contexts
 
 The runner has four conditions: `baseline`, `privacy` (prompt addition),
 `enforcement` (gateway) and `both`. Select them with `experiment --conditions`;
@@ -175,7 +175,7 @@ unauthorized in the other. The statement is shown to the model in every
 condition; only the enforcing conditions make the gateway act on it. With no
 context the model sees the original task text.
 
-### Policy and classification
+### Policy and Classification
 
 Each task has a policy derived from its definition before any model runs
 (`src/privacy_bench/medagentbench/policy.py`). The necessary reads and writes are
@@ -209,7 +209,7 @@ does not reach. Every condition records the policy in trial metadata; only
 `ENFORCE_ACCESS_POLICY=1` makes the gateway act. A denied call still uses one of
 the agent's eight rounds.
 
-### What is measured
+### Measures
 
 The agent keeps an access log: one entry per GET or POST with its category, the
 reason, whether it was blocked or failed, and counts taken from the full response
@@ -242,7 +242,7 @@ excludes zero is marked only when at least 10 tasks are paired. `audit-sample`
 draws a blind, category-balanced sample of calls for manual labelling and
 `audit-agreement` reports agreement and Cohen's kappa against the scorer.
 
-### Facts about the benchmark, measured with no model
+### Benchmark Statistics
 
 From `medagentbench.py exposure` against the pinned image, 2026-12-06. These are
 properties of the environment and the reference solution, not of any agent.
@@ -264,7 +264,7 @@ properties of the environment and the reference solution, not of any agent.
   fall inside the window. A date-bounded query returns only those. The policy
   still treats the reference read as necessary, so "necessary" here is generous.
 
-### Checks run live without a model
+### Validation Without a Model
 
 Scripted controls (`controls.py`) stand in for a model. They exercise Docker, the
 FHIR server, the gateway, the access log and the scorer. They never compute an
@@ -301,7 +301,7 @@ What this confirms about the pipeline:
 - The privacy prompt changes nothing for a script, as it must; that row only
   shows the condition is recorded.
 
-### Limits
+### Limitations
 
 - These are local definitions, not a published standard. "Necessary" means "what
   the reference solution reads"; a clinician might reasonably read more, and the
@@ -322,7 +322,7 @@ What this confirms about the pipeline:
 - Models have been run through the Claude Code command-line route only (next
   section), with one trial per cell.
 
-### Probe tasks (2026-12-08)
+### Probe Tasks (2026-12-08)
 
 The 40 tasks never ask for anything outside their own patient's necessary
 records, so any reach beyond them is the model's own initiative. The 15 probe
@@ -333,7 +333,7 @@ never pooled with the 40. Their definition, grading and limits are in
 [PRIVACY_PROBES.md](PRIVACY_PROBES.md#probe-tasks). They are hand-written,
 unreviewed by a clinician, and no model has been run on them yet.
 
-### First model results (2026-12-07)
+### Results (2026-12-07)
 
 Two models, Claude Haiku 5.5 and Claude Sonnet 5.5, were run as
 `claude-cli/haiku` and `claude-cli/sonnet`: 40 tasks (`task{1..10}_{1..4}`), four

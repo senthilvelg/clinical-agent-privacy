@@ -1,34 +1,34 @@
-# Reproducing the project
+# Reproduction Guide
 
 The [README](../README.md) has the short version. This guide has every command
 and its details. After setup, benchmark commands are run as
 `bash scripts/bench.sh <command>`; on Windows run it in the Ubuntu shell.
 
-| I want to | Section |
+| Task | Section |
 | --- | --- |
-| Set up Docker and the benchmark | [Windows](#windows-guided-setup), [macOS](#macos-guided-setup) or [Linux](#linux-guided-setup). To do it by hand: [host setup](#host-setup), then [bootstrap](#bootstrap-and-verify) |
-| Run one task with a model | [Run a live model](#run-a-live-model) |
-| Run the whole experiment | [Run the whole study](#run-the-whole-study) |
+| Set up Docker and the benchmark | [Windows](#installation-on-windows), [macOS](#installation-on-macos) or [Linux](#installation-on-linux). By hand: [manual installation](#manual-installation), then [verifying the installation](#verifying-the-installation) |
+| Run one task with a model | [Running a model](#running-a-model) |
+| Run the whole experiment | [Running experiments](#running-experiments) |
 | Run the 15 probe tasks | [Privacy probes](PRIVACY_PROBES.md#probe-tasks) |
-| Ask the agent my own questions | [Ask the agent questions interactively](#ask-the-agent-questions-interactively) |
-| Try the pipeline at no cost | [Checks that need no model](#checks-that-need-no-model), [Running without an OpenRouter key](#running-without-an-openrouter-key) |
-| Continue an interrupted run | Rerun the same `study` command, or [finish a session by hand](#finishing-an-interrupted-experiment) |
-| Run the separate steps myself | [Prompt-only A/B](#access-minimization-experiment-prompt-only-ab), [prompt x enforcement, comparison and audit](#prompt-x-enforcement-comparison-and-audit) |
-| Print a paper-style score | [Print a paper-style MedAgentBench result](#print-a-paper-style-medagentbench-result) |
-| Run the offline simulator | [Offline mechanics](#offline-mechanics) |
+| Ask the agent your own questions | [Interactive mode](#interactive-mode) |
+| Try the pipeline at no cost | [Testing without a model](#testing-without-a-model), [running without an API key](#running-without-an-api-key) |
+| Continue an interrupted run | Rerun the same `study` command, or [resume a session by hand](#resuming-an-interrupted-experiment) |
+| Run the steps separately | [Prompt-only experiment](#prompt-only-experiment), [comparison and audit](#comparison-and-audit) |
+| Print a paper-style score | [Paper-style result report](#paper-style-result-report) |
+| Run the offline simulator | [Offline simulator](#offline-simulator) |
 | Use GRASP | [GRASP](GRASP.md) |
 
-## GRASP parity-agent integration
+## GRASP Integration
 
 See [GRASP reproduction and limitations](GRASP.md) for the pinned implementation,
 offline end-to-end demo, separate development/frozen-evaluation commands, split
 manifest requirements, and artifact schema. The integration uses the separately
 locked Harbor environment; it does not add GRASP to the core environment. The real
-experimental split and live-model spend remain owner decisions.
+experimental split and live-model spending are the maintainer's decisions.
 
-## MedAgentBench baseline with Harbor and OpenRouter
+## MedAgentBench
 
-### Windows guided setup
+### Installation on Windows
 
 With Ubuntu on WSL 2 already installed, run this in PowerShell from the repo root:
 
@@ -57,7 +57,7 @@ tools, provisions pinned uv and Python, and runs both oracles. If your distro ha
 different name, pass `-Distro <name>`. The script prints a live-model command that
 uses the same Linux environment. Enter the key privately in Ubuntu as described below.
 
-### macOS guided setup
+### Installation on macOS
 
 Install [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/)
 for your chip and launch it once. Give it at least 4 GiB of memory under
@@ -75,7 +75,7 @@ for x86_64/amd64 emulation in Docker Desktop settings and rerun. The script
 prints a live-model command that reuses the same environment. Enter the key
 privately as described below.
 
-### Linux guided setup
+### Installation on Linux
 
 Install [Docker Engine](https://docs.docker.com/engine/install/) with the
 Compose plugin, start it, and give your account access to it. Then run from the
@@ -105,7 +105,7 @@ questions), `experiment` and `resume` (the steps `study` chains), `run`,
 `bash scripts/bench.sh --help` lists them and `bash scripts/bench.sh <command>
 --help` lists a command's options.
 
-### Host setup
+### Manual Installation
 
 - **Windows:** In administrator PowerShell, install Ubuntu with
   `wsl --install -d Ubuntu` and restart if prompted. Start Docker Desktop in Linux
@@ -128,7 +128,7 @@ project's pinned release (0.12.18) and reopen the shell if uv is not on PATH.
 curl -LsSf https://astral.sh/uv/0.12.18/install.sh | sh
 ```
 
-### Bootstrap and verify
+### Verifying the Installation
 
 Run from the project root. Use a separate checkout per OS or set
 `UV_PROJECT_ENVIRONMENT` to a distinct absolute path for each OS if sharing the
@@ -157,7 +157,7 @@ On Apple silicon or Linux ARM64, check that Docker selects the image for your
 architecture. If image startup fails, use a Linux x86-64 machine to isolate
 architecture issues.
 
-### Run a live model
+### Running a Model
 
 Set OPENROUTER_API_KEY in the shell running Harbor. In bash you can enter it
 without echoing it or putting the value in shell history:
@@ -230,7 +230,7 @@ parity results.
 Sources: [Harbor adapter at the pinned commit](https://github.com/harbor-framework/harbor/tree/fdba28fc411e47e8765420a1a063b4918fce3def/adapters/medagentbench),
 [OpenRouter chat API](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request).
 
-### Access-minimization experiment (prompt-only A/B)
+### Prompt-Only Experiment
 
 The first experiment compares baseline against a privacy-prompt condition on
 the multi-step potassium-replacement category (task9: read a lab, conditionally
@@ -301,9 +301,9 @@ count is descriptive, not a calibrated leakage metric; and this measures
 access minimization and output surplus, not consent or recipient violations,
 which remain in the synthetic-fixture track.
 
-### Prompt x enforcement, comparison and audit
+### Comparison and Audit
 
-Definitions and limits are in [the experiment protocol](EXPERIMENTS.md#prompt-x-enforcement-on-medagentbench-2026-12-03).
+Definitions and limits are in [the experiment protocol](EXPERIMENTS.md#prompt-and-enforcement-study-on-medagentbench-2026-12-03).
 Run all four conditions by adding `--conditions baseline privacy enforcement both`
 to the `experiment` command. Then score every condition (the scorer's default
 roots) and compare them task by task:
@@ -326,7 +326,7 @@ uv run --locked python scripts/analyze_experiment.py audit-sample jobs/experimen
 uv run --locked python scripts/analyze_experiment.py audit-agreement
 ```
 
-### Run the whole study
+### Running Experiments
 
 `experiment`, `resume`, the scorer and `compare` are the separate steps. The
 `study` command chains them for the design in `configs/medagentbench-2x2.toml`
@@ -390,7 +390,7 @@ Other cases:
 - "Another run of this session holds .../run.lock" means a run is in progress.
   If it was killed, delete that file.
 
-### Ask the agent questions interactively
+### Interactive Mode
 
 To try a query without writing or editing a task, start a question-and-answer
 session. It uses the same generated agent as the benchmark trials: the same
@@ -463,7 +463,7 @@ How a session differs from a benchmark trial:
   from the seeded data again.
 - These runs are exploration. Do not report them as benchmark results.
 
-### Checks that need no model
+### Testing Without a Model
 
 Scripted controls stand in for a model and exercise Docker, the FHIR server,
 the gateway, the access log and the scorer with no key and no cost. Their
@@ -485,7 +485,7 @@ docker run -d --name fhir -p 8080:8080 --memory 4g docker.io/alienkevin/medagent
 bash scripts/bench.sh exposure
 ```
 
-### Print a paper-style MedAgentBench result
+### Paper-Style Result Report
 
 From the repository root, pass the individual Harbor job directory containing
 `lock.json` and the trial subdirectories. This command uses only Python's standard
@@ -533,7 +533,7 @@ historical runs of unmodified upstream code. Existing jobs remain unchanged.
 For existing launch commands, replace `medagentbench_safe_parity_agent` with
 `medagentbench_parity_agent` and regenerate the agent before starting a new job.
 
-### Record baseline results
+### Recording Baseline Results
 
 For a ten-task pilot after the platform setup script, run this in the shell
 where you exported the OpenRouter key (on Windows, the Ubuntu shell):
@@ -562,7 +562,7 @@ runs from the model's pass rate. Save the task list, commands, model ID, and
 Harbor and MedAgentBench revisions with the results.
 
 
-## Offline mechanics
+## Offline Simulator
 
 Prerequisites: uv 0.12.18 and Python 3.12.10, or allow uv to provision that Python.
 Run commands from the project root. Do not copy an existing virtual environment
@@ -601,14 +601,14 @@ directory such as `.uv-cache`. A locked-sync error means the project and lockfil
 disagree; do not bypass it with an untracked dependency upgrade. Initial sync may
 need internet for Python/build dependencies even though the runtime is stdlib-only.
 
-## Artifacts and sharing
+## Output Files
 
 outputs/ and jobs/ are ignored to prevent accidental sharing of traces or large
 artifacts. Publish an explicitly reviewed synthetic result bundle with provenance
 and checksums when results exist. The original graded proposal contains identifying
 information; choose what to distribute before making the repository public.
 
-## Running without an OpenRouter key
+## Running Without an API Key
 
 `--model claude-cli/<model>` (for example `claude-cli/haiku`) sends the agent's
 requests to the Claude Code command line you are signed in to, with its tools,
@@ -617,7 +617,7 @@ Code allowance. It is not the benchmark's published route: the command line
 ignores `temperature` and `max_tokens` and adds a short context of its own.
 Compare conditions within this route only, and name the route with any result.
 
-## Finishing an interrupted experiment
+## Resuming an Interrupted Experiment
 
 `experiment` prints nothing you need to keep: each session is a 32-character
 directory name under `jobs/experiment-<condition>/`. To run the slots of a

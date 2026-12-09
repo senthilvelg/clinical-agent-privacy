@@ -1,4 +1,4 @@
-# Research decisions
+# Research Decisions
 
 Researched 2026-10-31. This file records design choices, not empirical results.
 Primary sources were checked rather than assuming a framework is an industry standard.
@@ -8,7 +8,7 @@ overlapping 2026 work omitted from the initial pass. Use it when framing novelty
 and selecting observability tooling; trajectory-level privacy evaluation alone
 is already established in prior work.
 
-## Proposal and feedback
+## Proposal and Feedback
 
 Sources: `docs/privacy_aware_medical_agents_project_proposal.pdf` (two pages) and
 `graded/proposal_with_comments.pdf` (review on page 1; proposal rendered on pages
@@ -20,7 +20,7 @@ The sharpened research question is whether context-sensitive tool enforcement an
 privacy instructions improve privacy-preserving task completion, and where each
 fails. General multi-agent orchestration is deferred until this question is testable.
 
-## Why these choices
+## Design Rationale
 
 **Evaluate actions across the trajectory.**
 [PrivacyLens](https://arxiv.org/abs/2409.00138) shows that answers about privacy norms
@@ -86,7 +86,7 @@ committed lockfiles, and cross-platform CI. These are reproducibility practices,
 not a promise of identical live-model samples. Hosted models and container tags
 can drift; record snapshots and image digests before publishing results.
 
-## Deliberately deferred
+## Future Work
 
 MCP can become a transport for tools; A2A can add a second actor after the single
 actor benchmark works. Neither protocol enforces this privacy policy. A2UI and a

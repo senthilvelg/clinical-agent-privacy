@@ -89,7 +89,7 @@ uv run --project tools/harbor --locked python -B -m unittest discover -s tools/h
 PYTHONPATH=src uv run --project tools/harbor --locked python -B -m unittest discover -s tests -v
 ```
 
-For the Docker baseline, follow the [host setup and bootstrap guide](docs/REPRODUCING.md#medagentbench-baseline-with-harbor-and-openrouter).
+For the Docker baseline, follow the [host setup and bootstrap guide](docs/REPRODUCING.md#medagentbench).
 Use Ubuntu under WSL 2 on Windows, Docker Desktop on macOS, and Docker Engine
 with Compose on Linux. Run the bootstrap oracles and inspect both rewards before
 claiming the baseline works. Report any prerequisite that requires an installer,

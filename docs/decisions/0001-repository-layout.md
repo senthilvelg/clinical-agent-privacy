@@ -56,7 +56,7 @@ Two constraints shape any layout:
 - The report and scorer launchers still edit the import path so a bare
   interpreter works. The runner launcher does not; it needs the Harbor environment.
 
-## Open items (owner decision needed)
+## Open Questions
 
 1. **Renaming `scripts.grasp_medagentbench`.** Its module path is written into
    generated executors, so moving it changes generated sources. That is a

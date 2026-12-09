@@ -1,4 +1,4 @@
-# External data
+# External Data
 
 Everything in this directory except this file is ignored by Git. Do not check
 downloaded patient records or benchmark datasets in.
