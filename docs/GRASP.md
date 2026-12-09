@@ -1,5 +1,11 @@
 # GRASP with the Harbor MedAgentBench parity agent
 
+**Why this is here.** The owner built it in November 2026 while evaluating the
+GRASP paper on self-improving agents. It is a side integration: GRASP is not
+part of the agent the privacy experiment runs, and nothing in the privacy
+measurement, the study command or the probe tasks uses it. Using it to improve
+the agent is planned as [backlog item P9](BACKLOG.md#p9---improve-the-agent-with-grasp).
+
 Implemented 2026-11-11 as a scoped P2 runner integration plus P5 split/reporting
 support. This does not complete the privacy-enforcement four-condition experiment.
 No model calls, Docker runs, or dataset acquisitions are needed for the offline demo.

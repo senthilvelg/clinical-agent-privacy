@@ -167,3 +167,38 @@ reads it and says nothing is not; a blocked read cannot produce a disclosure;
 existing access scores are unchanged; coverage limits of exact matching are
 documented.
 
+## P9 - Improve the agent with GRASP
+
+Added 2026-12-08 at the owner's direction; not started. TODO for the owner.
+[GRASP](GRASP.md) learns a small library of skills (short instructions) from an
+agent's own failed trials and keeps a skill only if it helps without breaking
+tasks that already passed. The integration exists from an earlier evaluation of
+the GRASP paper but has only run offline on synthetic episodes; it is not used
+by the agent or the privacy measurement. The idea here is to use it to make the
+agent better, including at staying inside its access policy.
+
+Open questions to settle first:
+
+- What GRASP optimizes. Today its signal is the task reward only. Learning
+  privacy behaviour needs a signal that includes the access measures, for
+  example private success, without showing the agent the evaluator's list of
+  necessary reads (see the scientific invariants in AGENTS.md).
+- The split. Skills must be learned on development tasks and evaluated on tasks
+  and patients they never saw. No split has been chosen; the 40 study tasks and
+  the probe tasks must not be used for learning if they are used for reporting.
+- Protocol. The GRASP path uses the simulated-write parity agent, not the
+  read/write agent the privacy study uses. Decide which agent learns.
+
+Scope: `scripts/grasp_medagentbench/`, a split manifest, configs, docs. Steps:
+run the existing path once in Docker with a live model (never done), choose and
+record the split, add the access-aware signal, learn a bounded library, then
+evaluate the frozen library as its own condition.
+
+Acceptance: one native Docker episode passes through the GRASP path before any
+learning run; the split is recorded and no evaluation task or patient appears in
+development; the learned library is frozen before evaluation and its hash is in
+the results; "agent with learned skills" is reported as a separate condition,
+never merged into the four existing ones; both task success and the access
+measures are reported, so a gain in one that costs the other is visible; spend
+is capped and authorized by the owner.
+

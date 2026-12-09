@@ -330,7 +330,8 @@ from this repository.
 - **GRASP**, by Johannes Moll, Jean-Philippe Corbeil, Jiazhen Pan, Martin
   Hadamitzky, Daniel Rueckert, Lisa Adams and Keno Bressem
   ([code](https://github.com/jomoll/GRASP), MIT license). The separate
-  skill-learning integration in [docs/GRASP.md](docs/GRASP.md) uses it.
+  skill-learning integration in [docs/GRASP.md](docs/GRASP.md) uses it. It is
+  not part of the agent or the privacy measurement.
 - **Prior research** that shaped the design, including PrivacyLens and the HL7
   FHIR security and consent specifications, is cited with links in
   [docs/RESEARCH.md](docs/RESEARCH.md) and
