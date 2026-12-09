@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Sourced by the launchers in this directory, from the repository root. Sets
-# `runner`, the command that runs scripts/medagentbench.py in the Harbor environment.
+# The one launcher for MedAgentBench work. It runs scripts/medagentbench.py in
+# the Harbor environment and passes every argument through; the logic is in
+# privacy_bench.medagentbench.
+#   bash scripts/bench.sh study --model openai/gpt-4o-mini --budget 20
+#   bash scripts/bench.sh study --config configs/medagentbench-probes.toml --model openai/gpt-4o-mini --budget 10
+#   bash scripts/bench.sh interactive --model openai/gpt-4o-mini
+#   bash scripts/bench.sh oracle --task task1_1
+#   bash scripts/bench.sh --help
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 # Prefer the uv and environment the platform setup script provisioned.
 runtime="$HOME/.local/share/clinical-agent-privacy"
@@ -26,3 +35,12 @@ if [[ -z "${OPENROUTER_API_KEY:-}" && -f .env ]]; then
     runner+=(--env-file .env)
 fi
 runner+=(--project tools/harbor --locked python scripts/medagentbench.py)
+
+# A study checks Docker first. An estimate or the help text reads local files only.
+if [[ "${1:-}" == study ]]; then
+    case " $* " in
+        *" --estimate "* | *" --help "* | *" -h "*) ;;
+        *) "${runner[@]}" doctor ;;
+    esac
+fi
+exec "${runner[@]}" "$@"

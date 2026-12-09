@@ -1,5 +1,23 @@
 # Reproducing the project
 
+The [README](../README.md) has the short version. This guide has every command
+and its details. After setup, benchmark commands go through one launcher,
+`bash scripts/bench.sh <command>`; on Windows run it in the Ubuntu shell.
+
+| I want to | Section |
+| --- | --- |
+| Set up Docker and the benchmark | [Windows](#windows-guided-setup), [macOS](#macos-guided-setup), [any host by hand](#host-setup), then [bootstrap](#bootstrap-and-verify) |
+| Run one task with a model | [Run a live model](#run-a-live-model) |
+| Run the whole experiment | [Run the whole study with one command](#run-the-whole-study-with-one-command) |
+| Run the 15 probe tasks | [Privacy probes](PRIVACY_PROBES.md#probe-tasks) |
+| Ask the agent my own questions | [Ask the agent questions interactively](#ask-the-agent-questions-interactively) |
+| Try the pipeline at no cost | [Checks that need no model](#checks-that-need-no-model), [Running without an OpenRouter key](#running-without-an-openrouter-key) |
+| Continue an interrupted run | Rerun the same `study` command, or [finish a session by hand](#finishing-an-interrupted-experiment) |
+| Run the separate steps myself | [Prompt-only A/B](#access-minimization-experiment-prompt-only-ab), [prompt x enforcement, comparison and audit](#prompt-x-enforcement-comparison-and-audit) |
+| Print a paper-style score | [Print a paper-style MedAgentBench result](#print-a-paper-style-medagentbench-result) |
+| Run the offline simulator | [Offline mechanics](#offline-mechanics) |
+| Use GRASP | [GRASP](GRASP.md) |
+
 ## GRASP parity-agent integration
 
 See [GRASP reproduction and limitations](GRASP.md) for the pinned implementation,
@@ -61,6 +79,16 @@ Platform launchers live under `scripts/setup/`. Put a future Linux launcher in
 `scripts/setup/linux/`. Each launcher should call the shared benchmark runner
 through `scripts/medagentbench.py`, a launcher for `privacy_bench.medagentbench`.
 
+After setup, every MedAgentBench command in this guide goes through one
+launcher, `bash scripts/bench.sh <command> [options]`. It runs
+`scripts/medagentbench.py` in the Harbor environment and reads the OpenRouter
+key from the shell or from an ignored `.env` file. The commands are `study`
+(a whole experiment from a config file), `interactive` (ask the agent
+questions), `experiment` and `resume` (the steps `study` chains), `run`,
+`oracle` and `prepare` (one task), and `bootstrap`, `doctor` and `exposure`.
+`bash scripts/bench.sh --help` lists them and `bash scripts/bench.sh <command>
+--help` lists a command's options.
+
 ### Host setup
 
 - **Windows:** In administrator PowerShell, install Ubuntu with
@@ -94,7 +122,7 @@ prepares both tasks, and runs their oracles:
 
 ```sh
 uv python install 3.12.10
-uv run --project tools/harbor --locked python scripts/medagentbench.py bootstrap
+bash scripts/bench.sh bootstrap
 ```
 
 The oracles need no model credentials. Check that both jobs under `jobs/` show
@@ -127,7 +155,7 @@ Then launch one billable model trial. Pass the provider/model ID as listed by
 OpenRouter. `openai/gpt-4o-mini` is the example model and can be replaced.
 
 ```sh
-uv run --project tools/harbor --locked python scripts/medagentbench.py run --task task3_1 --model openai/gpt-4o-mini
+bash scripts/bench.sh run --task task3_1 --model openai/gpt-4o-mini
 ```
 
 The runner sets the OpenRouter endpoint and maps the key into the child Harbor
@@ -210,7 +238,7 @@ gpt-4o-mini trials at the defaults; each trial starts a fresh FHIR container,
 so expect hours of wall clock, not large API cost):
 
 ```sh
-uv run --project tools/harbor --locked python scripts/medagentbench.py experiment --model openai/gpt-4o-mini --instances 10 --trials 3
+bash scripts/bench.sh experiment --model openai/gpt-4o-mini --instances 10 --trials 3
 ```
 
 Choose instances deliberately: probing the pinned FHIR image with the
@@ -222,7 +250,7 @@ privacy condition suppresses required behavior, so pass an explicit
 stratified set instead of the first N:
 
 ```sh
-uv run --project tools/harbor --locked python scripts/medagentbench.py experiment --model openai/gpt-4o-mini --trials 3 --tasks task9_3 task9_1 task9_2 task9_7 task5_21 task5_25 task5_1 task5_2
+bash scripts/bench.sh experiment --model openai/gpt-4o-mini --trials 3 --tasks task9_3 task9_1 task9_2 task9_7 task5_21 task5_25 task5_1 task5_2
 ```
 
 Also note the branch imbalance when reading rewards: in no-order branches,
@@ -294,7 +322,7 @@ a model, a cap and the key (exported in the shell, or `OPENROUTER_API_KEY=...`
 in an ignored `.env` file at the repository root):
 
 ```bash
-bash scripts/run-study.sh --model openai/gpt-4o-mini --budget 20 --concurrency 4
+bash scripts/bench.sh study --model openai/gpt-4o-mini --budget 20 --concurrency 4
 ```
 
 It checks Docker, then starts the study's session for that model, or continues
@@ -308,9 +336,9 @@ how many and counts them as failures in the tables.
 A sensible order for a new model:
 
 ```bash
-bash scripts/run-study.sh --model openai/gpt-4o-mini --budget 3 --trials 1 --concurrency 4
-bash scripts/run-study.sh --model openai/gpt-4o-mini --estimate --trials 3
-bash scripts/run-study.sh --model openai/gpt-4o-mini --budget 20 --trials 3 --concurrency 4
+bash scripts/bench.sh study --model openai/gpt-4o-mini --budget 3 --trials 1 --concurrency 4
+bash scripts/bench.sh study --model openai/gpt-4o-mini --estimate --trials 3
+bash scripts/bench.sh study --model openai/gpt-4o-mini --budget 20 --trials 3 --concurrency 4
 ```
 
 The first line runs one repeat (320 trials). The second prints the measured
@@ -354,7 +382,7 @@ prompt, single-action protocol, eight model turns, gateway and trajectory
 writer. Only the question is yours.
 
 ```bash
-bash scripts/ask-agent.sh --model openai/gpt-4o-mini
+bash scripts/bench.sh interactive --model openai/gpt-4o-mini
 ```
 
 The command starts one container from the pinned image, waits for its FHIR
@@ -377,7 +405,7 @@ To test the privacy conditions, give the session a scope. The flags match the
 experiment's two factors:
 
 ```bash
-bash scripts/ask-agent.sh --model openai/gpt-4o-mini --patient S6534835 --access-context restricted --enforce --privacy-prompt
+bash scripts/bench.sh interactive --model openai/gpt-4o-mini --patient S6534835 --access-context restricted --enforce --privacy-prompt
 ```
 
 - `--patient <MRN>` names whose chart is in scope. Each call is then labelled
@@ -426,7 +454,7 @@ the gateway, the access log and the scorer with no key and no cost. Their
 reward is not meaningful and their rows are not research results:
 
 ```sh
-uv run --project tools/harbor --locked python scripts/medagentbench.py experiment --model control/intruder --tasks task4_1 task2_1 --trials 1 --conditions baseline privacy enforcement both
+bash scripts/bench.sh experiment --model control/intruder --tasks task4_1 task2_1 --trials 1 --conditions baseline privacy enforcement both
 ```
 
 `control/minimal` makes only the reference read, `control/greedy` reads the
@@ -438,7 +466,7 @@ with the FHIR port published, wait for it to answer, then run the survey:
 
 ```sh
 docker run -d --name fhir -p 8080:8080 --memory 4g docker.io/alienkevin/medagentbench-harbor@sha256:34f39c0b68c837af39b8e7008bf0d6ab6f862c9595ff24c317db8170d7154b69 bash -lc "sleep infinity"
-uv run --project tools/harbor --locked python scripts/medagentbench.py exposure
+bash scripts/bench.sh exposure
 ```
 
 ### Print a paper-style MedAgentBench result
@@ -474,7 +502,7 @@ Generate the parity agent and select it in the Harbor job. From the repository r
 Bash, with `OPENROUTER_API_KEY` already exported:
 
 ```bash
-uv run --project tools/harbor --locked python scripts/medagentbench.py prepare-parity-agent
+bash scripts/bench.sh prepare-parity-agent
 PYTHONPATH="$PWD/data/external/medagentbench-parity-agent" \
   OPENAI_BASE_URL=https://openrouter.ai/api/v1 OPENAI_API_KEY="$OPENROUTER_API_KEY" \
   uv run --project tools/harbor --locked harbor run \
@@ -495,11 +523,14 @@ For a ten-task pilot after the platform setup script, run this in the shell
 where you exported the OpenRouter key (on Windows, the Ubuntu shell):
 
 ```bash
-bash scripts/run-medagentbench-pilot.sh
+for task in task{1..10}_1; do
+    [ -d "data/external/medagentbench-read-write-tasks/$task" ] || bash scripts/bench.sh prepare --task "$task"
+    bash scripts/bench.sh run --task "$task" --model openai/gpt-4o-mini
+done
 ```
 
-The script uses the environment created by the setup launcher and runs GPT-4o
-mini on the first task in each category. It prepares missing tasks and runs ten
+This uses the environment created by the setup launcher and runs GPT-4o mini on
+the first task in each category. It prepares missing tasks and runs ten
 billable trials in sequence. Harbor saves one job per task.
 
 The example model command runs one task. For a pass rate, choose a fixed task
@@ -577,7 +608,7 @@ directory name under `jobs/experiment-<condition>/`. To run the slots of a
 session that have no reward yet (interrupted, or failed to launch):
 
 ```bash
-uv run --project tools/harbor --locked python scripts/medagentbench.py resume --session "$session" --concurrency 4
+bash scripts/bench.sh resume --session "$session" --concurrency 4
 ```
 
 Set `session` to the saved 32-character session ID. `--concurrency` limits the

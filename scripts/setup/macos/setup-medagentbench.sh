@@ -35,7 +35,7 @@ if [ "$(uname -m)" = arm64 ]; then
 fi
 
 # Same uv and virtual environment layout as the Windows setup, so
-# scripts/run-medagentbench-pilot.sh works unchanged on both platforms.
+# scripts/bench.sh works unchanged on both platforms.
 uv_dir="$HOME/.local/share/clinical-agent-privacy/uv-0.12.18"
 uv="$uv_dir/uv"
 if [ ! -x "$uv" ]; then

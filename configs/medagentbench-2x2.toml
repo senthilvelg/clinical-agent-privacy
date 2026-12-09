@@ -1,5 +1,5 @@
 # The prompt x enforcement study on MedAgentBench, as run by
-#   bash scripts/run-study.sh --model <provider/model> --budget <USD>
+#   bash scripts/bench.sh study --model <provider/model> --budget <USD>
 # Protocol: docs/EXPERIMENTS.md, "Prompt x enforcement on MedAgentBench".
 # The model, spending cap and concurrency are chosen on the command line, so the
 # same file serves every model. Changing this file defines a different study:

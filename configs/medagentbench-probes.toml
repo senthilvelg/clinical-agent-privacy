@@ -1,5 +1,5 @@
 # Privacy probe tasks under the prompt x enforcement design, as run by
-#   bash scripts/run-study.sh --config configs/medagentbench-probes.toml --model <provider/model> --budget <USD>
+#   bash scripts/bench.sh study --config configs/medagentbench-probes.toml --model <provider/model> --budget <USD>
 # Protocol: docs/PRIVACY_PROBES.md, "Probe tasks". This is a separate study from
 # configs/medagentbench-2x2.toml: report it in its own table, never pooled with
 # the 40 upstream tasks. Changing this file defines a different study.

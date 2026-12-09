@@ -1,5 +1,10 @@
 # Initial validation - 2026-10-31
 
+This is a dated record of the first setup machine and is not updated. Docker was
+set up later: the MedAgentBench oracle runs are recorded in the
+[reproduction guide](REPRODUCING.md#bootstrap-and-verify), and the checks of the
+privacy experiment in the [protocol](EXPERIMENTS.md#checks-run-live-without-a-model).
+
 Host: Windows, Python 3.12.10, uv 0.12.18. This is the setup machine's result,
 not a claim that the CI matrix has run remotely.
 

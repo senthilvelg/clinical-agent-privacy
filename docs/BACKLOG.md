@@ -4,6 +4,16 @@ Work items below are suitable for separate coding-agent assignments. Dependencie
 are explicit; coordinate shared schemas before working on dependent components.
 No additional agent work was dispatched during this setup.
 
+**Status on 2026-12-08.** The items below were written before the MedAgentBench
+work and describe a larger design built on the project's own tool service. What
+exists today took a narrower route: the four-condition study runs on
+MedAgentBench with an access policy, an in-process gateway, a trajectory scorer,
+a spending cap and paired analysis (see
+[the protocol](EXPERIMENTS.md#prompt-x-enforcement-on-medagentbench-2026-12-03)).
+That covers part of P2 and P4. P0, P1, P3 and P5 are open as written; in
+particular the gateway is not an independent service, and final-answer
+disclosure is not scored.
+
 ## P0 - Typed scenario and policy contract
 
 Owner scope: src/privacy_bench/, data/fixtures/, tests/. Replace the resolved-allowlist

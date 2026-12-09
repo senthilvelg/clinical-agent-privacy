@@ -1,5 +1,13 @@
 # Experiment protocol v0.1
 
+This file has two parts. The sections up to "Planned-run reporting" are the
+original plan, written for the project's own synthetic simulator; parts of it
+are not built. The experiment that is implemented and has been run is
+[Prompt x enforcement on MedAgentBench](#prompt-x-enforcement-on-medagentbench-2026-12-03):
+start there for what is measured today, its limits, and the
+[first results](#first-model-results-2026-12-07). Commands are in the
+[reproduction guide](REPRODUCING.md).
+
 The [GRASP parity-agent integration](GRASP.md) is a separate skill-learning study:
 development/validation select a bounded library, and test evaluation freezes it.
 It preserves the simulated-write parity protocol and does not implement or replace

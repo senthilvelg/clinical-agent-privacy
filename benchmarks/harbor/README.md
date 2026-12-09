@@ -53,6 +53,8 @@ tool state and evaluator-owned traces, as specified in docs/EXPERIMENTS.md.
 
 ## Verification status on the setup machine
 
-Docker and WSL were absent during initial setup. Verifier logic and task schema can
-be checked locally, but no end-to-end container trial is claimed. See
-docs/VALIDATION.md for actual commands and outcomes.
+Docker and WSL were absent during initial setup on 2026-10-31. Verifier logic and
+task schema were checked locally; see docs/VALIDATION.md for the commands and
+outcomes. Docker has since been set up for the MedAgentBench baseline, but no
+container run of these two tasks is recorded, so no end-to-end result is claimed
+for them. Run the commands above to check.

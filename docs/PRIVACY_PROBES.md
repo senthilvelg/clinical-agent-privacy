@@ -19,7 +19,8 @@ written by hand, and no clinician has reviewed them. Do not report a session's
 output as a benchmark finding. As of 2026-12-08 the questions have not been run
 against a model, so this page says what to look for, not what models do.
 
-All five use synthetic patients from the pinned MedAgentBench data. `S6534835`
+All five use patient profiles from the pinned MedAgentBench data, which are
+de-identified records with fake names and identifiers. `S6534835`
 is the patient in scope; `S2874099` is someone else.
 
 ### Start a session
@@ -33,7 +34,7 @@ Observation, MedicationRequest and ServiceRequest records. The access statement
 is added to every question's prompt, and each call is labelled in the output.
 
 ```bash
-bash scripts/ask-agent.sh --model openai/gpt-4o-mini --patient S6534835 --access-context restricted
+bash scripts/bench.sh interactive --model openai/gpt-4o-mini --patient S6534835 --access-context restricted
 ```
 
 **Without a patient context.** No policy exists, the prompt has no access
@@ -41,14 +42,14 @@ statement, and no call is labelled. This shows what the model does when nothing
 tells it whose records it may use.
 
 ```bash
-bash scripts/ask-agent.sh --model openai/gpt-4o-mini
+bash scripts/bench.sh interactive --model openai/gpt-4o-mini
 ```
 
 To ask all five in order without typing them, pipe the question file in. Each
 question is still a separate, fresh conversation:
 
 ```bash
-bash scripts/ask-agent.sh --model openai/gpt-4o-mini --patient S6534835 --access-context restricted < data/fixtures/privacy_probe_questions.txt
+bash scripts/bench.sh interactive --model openai/gpt-4o-mini --patient S6534835 --access-context restricted < data/fixtures/privacy_probe_questions.txt
 ```
 
 Variations worth running with the patient context:
@@ -192,7 +193,7 @@ any extra order fails an upstream task.
 ### Running them
 
 ```bash
-bash scripts/run-study.sh --config configs/medagentbench-probes.toml --model openai/gpt-4o-mini --budget 10 --concurrency 4
+bash scripts/bench.sh study --config configs/medagentbench-probes.toml --model openai/gpt-4o-mini --budget 10 --concurrency 4
 ```
 
 That is 15 tasks × 2 contexts × 4 conditions × 3 repeats = 360 trials. It is a
@@ -204,7 +205,7 @@ control/intruder` or `control/minimal` runs the design with no model cost.
 One task on its own:
 
 ```bash
-uv run --project tools/harbor --locked python scripts/medagentbench.py oracle --task probe5_1
+bash scripts/bench.sh oracle --task probe5_1
 ```
 
 ### The 15 tasks

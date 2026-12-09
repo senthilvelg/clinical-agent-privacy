@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 CONTROL_PREFIX = "control/"
 CONTROLS = ("minimal", "greedy", "intruder")
 BASE = "http://localhost:8080/fhir/"
-# A second synthetic patient in the pinned data, used only as "someone else".
+# A second patient in the pinned data, used only as "someone else".
 OTHER_PATIENT = "S2874099"
 FALLBACK_OTHER_PATIENT = "S3032536"
 
