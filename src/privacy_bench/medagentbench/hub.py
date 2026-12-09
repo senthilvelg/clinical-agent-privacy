@@ -7,11 +7,14 @@ such a folder for each run, condition and access context under jobs/studies/:
 
     jobs/studies/<run>-<condition>-<context>/
         config.json, result.json     the job summary Harbor reads
-        <trial name> -> the trial's own folder (a link, not a copy)
+        <trial name>/                the trial's files, hard-linked (no second copy)
 
 The study calls `refresh_job` whenever a trial finishes, so the viewer shows
-progress as it happens. The trial folders stay where the runner wrote them and
-remain the only copy; the scorer and `resume` read those, never this index.
+progress as it happens. Each file is a hard link to the one the runner wrote,
+so it takes no extra space and the runner's folders are never touched; the
+scorer and `resume` read those, never this index. The trial folders here are
+real directories because Harbor's viewer refuses a trial that is a link to
+somewhere outside its job.
 
 Uploading publishes the trajectories to the Harbor platform. It happens only
 when `upload` is run.
@@ -19,6 +22,7 @@ when `upload` is run.
 
 import json
 import os
+import shutil
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -114,6 +118,22 @@ def _job_result(job_id: str, results: list[dict], planned: int) -> dict:
     }
 
 
+def _link_tree(source: Path, target: Path) -> None:
+    """Make `target` a directory tree whose files are hard links to those in `source`."""
+    building = target.with_name(f".{target.name}.building")
+    shutil.rmtree(building, ignore_errors=True)
+    for folder, _, files in os.walk(source):
+        there = building / Path(folder).relative_to(source)
+        there.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            try:
+                os.link(Path(folder) / name, there / name)
+            except OSError:
+                # A file system without hard links: fall back to a copy.
+                shutil.copy2(Path(folder) / name, there / name)
+    building.replace(target)
+
+
 def job_name(label: str, condition: str, context: str | None) -> str:
     return "-".join(part for part in (label, condition, context) if part)
 
@@ -137,17 +157,15 @@ def refresh_job(session: str, label: str, condition: str, context: str | None) -
     with _WRITE:
         job.mkdir(parents=True, exist_ok=True)
         wanted = {trial.name: trial for trial in trials}
-        for link in job.iterdir():
-            # A slot that was run again has a new trial folder; drop the old link.
-            if link.is_symlink() and (link.name not in wanted or not link.exists()):
-                link.unlink()
+        for existing in job.iterdir():
+            if existing.is_symlink():
+                existing.unlink()
+            elif existing.is_dir() and existing.name not in wanted:
+                # A slot that was run again has a new trial folder; drop the old one.
+                shutil.rmtree(existing)
         for trial_name, trial in wanted.items():
-            link = job / trial_name
-            if not link.is_symlink():
-                try:
-                    os.symlink(os.path.relpath(trial, job), link, target_is_directory=True)
-                except FileExistsError:
-                    pass  # `view` and the running study may link the same trial at once
+            if not (job / trial_name).is_dir():
+                _link_tree(trial, job / trial_name)
         results, tasks = [], []
         for trial in trials:
             results.append(_load(trial / "result.json"))

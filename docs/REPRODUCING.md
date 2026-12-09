@@ -637,10 +637,10 @@ pending trial counts and mean reward.
 The study runner starts every trial as its own one-trial Harbor job under
 `jobs/experiment-<condition>/<session>/trial-NNNN/`, a layout Harbor does not
 read as one job. So the study also keeps `jobs/studies/`, where each of those
-jobs is a folder holding the job summary Harbor expects and a link to every
-finished trial's folder. It is updated after each trial. The trial folders
-stay where the runner wrote them and are the only copy; the scorer reads
-those. Open the viewer with a run name, not on `jobs/` itself.
+jobs is a folder holding the job summary Harbor expects and every finished
+trial. It is updated after each trial. The trial's files there are hard links
+to the ones the runner wrote, so they take no extra space, and the runner's
+folders are never changed; the scorer reads those. Open the viewer with a run name, not on `jobs/` itself.
 
 `upload` runs `harbor upload` on each job. It needs a Harbor sign-in on this
 machine (`harbor auth login`, once) and is private unless you add `--public`.
@@ -650,8 +650,9 @@ before making a job public. A repeated upload continues where it stopped,
 because a run always produces the same job IDs.
 
 Checked 2026-12-09 with Harbor 0.25.0: during a scripted run the viewer listed
-each job with its finished trials, and Harbor's upload loader read the job
-folders and archived their trials through the links. No upload was made as
+each job with its finished trials and opened a trial's trajectory, logs and
+verifier output, and Harbor's upload loader read the job folders and archived
+their trials. No upload was made as
 part of that check.
 
 ## Running Without an API Key

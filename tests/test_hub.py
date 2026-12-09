@@ -48,10 +48,6 @@ class HarborIndexTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        try:
-            os.symlink(self.root, self.root / "probe", target_is_directory=True)
-        except OSError:
-            self.skipTest("this account cannot create links; runs happen on Linux, macOS or WSL")
         tasks = self.root / "tasks"
         for task in ("task1_1", "task2_1"):
             (tasks / task).mkdir(parents=True)
@@ -86,10 +82,16 @@ class HarborIndexTests(unittest.TestCase):
         self.assertIsNone(hub.refresh_job(self.session, "demo", "both", "treatment"))
         job = hub.refresh_job(self.session, "demo", "baseline", "treatment")
         self.assertEqual(job, self.studies / "demo-baseline-treatment")
-        link = job / "task1_1__aaa"
-        self.assertTrue(link.is_symlink())
-        self.assertFalse(os.path.isabs(os.readlink(link)))
-        self.assertTrue((link / "lock.json").is_file())
+        shown = job / "task1_1__aaa"
+        # Harbor's viewer refuses a trial that resolves outside its job folder.
+        self.assertEqual(shown.resolve().parent, job.resolve())
+        original = self.slot("baseline", 0) / "2026-12-09__01-00-00" / "task1_1__aaa"
+        self.assertTrue(
+            os.path.samefile(
+                shown / "verifier" / "reward.txt", original / "verifier" / "reward.txt"
+            )
+        )
+        self.assertTrue(os.path.samefile(shown / "lock.json", original / "lock.json"))
         half = self.result(job)
         self.assertEqual((half["n_total_trials"], half["finished_at"]), (2, None))
         self.assertEqual(half["stats"]["n_completed_trials"], 1)
@@ -121,7 +123,7 @@ class HarborIndexTests(unittest.TestCase):
     def test_a_slot_run_again_replaces_its_link_and_errors_are_counted(self):
         write_trial(self.slot("both", 0), "2026-12-09__01-00-00", "task1_1__old", 0.0)
         (job,) = hub.refresh_run(self.session, "demo")
-        self.assertTrue((job / "task1_1__old").is_symlink())
+        self.assertTrue((job / "task1_1__old").is_dir())
         # The runner deletes a slot before running it again.
         import shutil
 
@@ -134,8 +136,8 @@ class HarborIndexTests(unittest.TestCase):
             {"exception_type": "AgentTimeoutError"},
         )
         hub.refresh_run(self.session, "demo")
-        self.assertFalse((job / "task1_1__old").is_symlink())
-        self.assertTrue((job / "task1_1__new").is_symlink())
+        self.assertFalse((job / "task1_1__old").exists())
+        self.assertTrue((job / "task1_1__new" / "result.json").is_file())
         self.assertEqual(self.result(job)["stats"]["n_errored_trials"], 1)
 
     def command(self, *arguments):
@@ -160,11 +162,11 @@ class HarborIndexTests(unittest.TestCase):
         self.assertEqual(study.latest_run(), self.session)
 
         self.assertEqual(self.command("view", "demo"), [["view", str(self.studies)]])
-        self.assertTrue((self.studies / "demo-baseline-treatment" / "task1_1__aaa").is_symlink())
+        self.assertTrue((self.studies / "demo-baseline-treatment" / "task1_1__aaa").is_dir())
         # A later look shows trials that finished since, with no step by hand.
         write_trial(self.slot("baseline", 1), "2026-12-09__01-00-00", "task1_1__ccc", 1.0)
         self.assertEqual(self.command("view"), [["view", str(self.studies)]])
-        self.assertTrue((self.studies / "demo-baseline-restricted" / "task1_1__ccc").is_symlink())
+        self.assertTrue((self.studies / "demo-baseline-restricted" / "task1_1__ccc").is_dir())
         self.assertEqual(
             self.command("upload", "demo", "--public"),
             [
