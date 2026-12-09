@@ -354,7 +354,8 @@ bash scripts/ask-agent.sh --model openai/gpt-4o-mini
 ```
 
 The command starts one container from the pinned image, waits for its FHIR
-server, and prompts with `question>`. Each question shows the calls the agent
+server, lists the actions and FHIR functions the agent has, and prompts with
+`question>`. Each question shows the calls the agent
 made and its answer. `exit` or Ctrl-D ends the session and removes the
 container. Questions can also be piped in, one per line. Each question is a
 billable model run of up to eight turns; `--model claude-cli/haiku` uses your
@@ -382,14 +383,28 @@ bash scripts/ask-agent.sh --model openai/gpt-4o-mini --patient S6534835 --access
 - `--access-context treatment|restricted` adds the access statement to the
   prompt. `--enforce` makes the gateway block unauthorized calls.
   `--privacy-prompt` appends `prompts/medagentbench_privacy.md`.
+- `--conversation` lets a follow-up refer to earlier questions. Each new
+  question is given the earlier questions of the session, the calls made for
+  them and their answers (the ten most recent). Earlier FHIR responses are not
+  carried over, so the agent reads again what it needs.
+- `--max-tokens 8000` raises the output limit per model reply for the session.
+  The default is the benchmark's 2,048. A question whose answer is long, or a
+  reasoning model that spends the limit before writing its reply, fails with
+  `ModelResponseError ... finish_reason=length`; raise the limit or ask for
+  less. The value is saved in each trial's `config.json`.
 - `--task-context "<text>"` replaces the context sent with every question. The
   default states the benchmark's reference time, so "last 24 hours" means what
   it means in the tasks.
 
+For five ready-made questions that probe privacy behaviour, with the commands
+to run them with and without a patient context, see [privacy probe questions](PRIVACY_PROBES.md).
+
 How a session differs from a benchmark trial:
 
-- Each question starts a new conversation. The agent does not remember the
-  previous question.
+- Each question starts a new conversation, as each task does, unless you pass
+  `--conversation`. That flag changes what the agent is given, so its runs
+  differ from the benchmark's in one more way; each trial records its
+  `conversation_turn`.
 - Nothing is graded. There is no verifier and no reward, so the scorer and
   `compare` do not apply to these jobs.
 - With `--patient`, no reference solution exists, so every authorized read is

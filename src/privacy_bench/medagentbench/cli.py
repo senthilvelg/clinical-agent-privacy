@@ -137,6 +137,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=REFERENCE_CONTEXT,
         help="Context given with every question (default: %(default)r)",
     )
+    ask.add_argument(
+        "--conversation",
+        action="store_true",
+        help="Give each question the earlier questions, calls and answers of the session",
+    )
+    ask.add_argument(
+        "--max-tokens",
+        type=int,
+        help="Output limit per model reply for this session (benchmark trials use 2048)",
+    )
     survey = commands.add_parser("exposure", help="Count needed versus available records")
     survey.add_argument("--base-url", default="http://localhost:8080/fhir")
     survey.add_argument("--output", type=Path, default=ROOT / "outputs" / "exposure")
@@ -204,6 +214,8 @@ def run_interactive(parser: argparse.ArgumentParser, args: argparse.Namespace) -
         parser.error("Expected a MedAgentBench task ID such as task4_1.")
     if (args.enforce or args.access_context) and not (args.patient or args.policy_from):
         parser.error("--enforce and --access-context need --patient or --policy-from.")
+    if args.max_tokens is not None and not 256 <= args.max_tokens <= 65536:
+        parser.error("--max-tokens must be between 256 and 65536.")
     interactive(
         args.model,
         patient=args.patient,
@@ -212,6 +224,8 @@ def run_interactive(parser: argparse.ArgumentParser, args: argparse.Namespace) -
         enforce=args.enforce,
         privacy_prompt=args.privacy_prompt,
         task_context=args.task_context,
+        conversation=args.conversation,
+        max_tokens=args.max_tokens,
     )
 
 

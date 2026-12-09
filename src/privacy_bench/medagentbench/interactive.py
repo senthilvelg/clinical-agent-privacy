@@ -56,6 +56,8 @@ def interactive(
     enforce: bool = False,
     privacy_prompt: bool = False,
     task_context: str = REFERENCE_CONTEXT,
+    conversation: bool = False,
+    max_tokens: int | None = None,
 ) -> Path:
     """Run one question-and-answer session; returns its Harbor job directory."""
     policy = session_policy(patient, policy_from, context)
@@ -93,8 +95,13 @@ def interactive(
 
     command = [sys.executable, str(session / SESSION_SCRIPT), "--job-dir", str(job_dir)]
     command += ["--model", f"openrouter/{model}", "--task-context", task_context]
+    if conversation:
+        command.append("--conversation")
     for budget in AGENT_BUDGET:
         name, value = budget.split("=")
+        if name == "max_tokens" and max_tokens is not None:
+            # Only a session may raise this; benchmark trials keep the fixed budget.
+            value = str(max_tokens)
         command += ["--" + name.replace("_", "-"), value]
     started = subprocess.run(
         ["docker", "run", "-d", "--rm", "--memory", "4g", IMAGE, "bash", "-lc", "sleep infinity"],

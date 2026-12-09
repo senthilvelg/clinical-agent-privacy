@@ -12,6 +12,7 @@ from privacy_bench.medagentbench.embedded.interactive_session import (
     DEBUG_LOG,
     Session,
     describe,
+    turn_record,
 )
 
 
@@ -67,6 +68,8 @@ class InteractiveSessionTests(unittest.TestCase):
             self.assertEqual(summary.stats.n_input_tokens, 100)
             # The session's own folder holds the agent, not a trial.
             self.assertEqual(scanner.list_trials(job.name), [first.trial_name, failed.trial_name])
+            summary_before_third = (summary.n_total_trials, summary.stats.n_errored_trials)
+            self.assertEqual(summary_before_third, (2, 1))
             loaded = scanner.get_trial_result(job.name, first.trial_name)
             self.assertEqual(loaded.task_name, "interactive")
             self.assertEqual(loaded.agent_result.metadata["question"], "Who is S1?")
@@ -78,6 +81,21 @@ class InteractiveSessionTests(unittest.TestCase):
             self.assertIsNotNone(scanner.get_trial_config(job.name, first.trial_name))
             error = scanner.get_trial_result(job.name, failed.trial_name).exception_info
             self.assertEqual(error.exception_message, "model unavailable")
+
+            self.assertNotIn("conversation_turn", loaded.agent_result.metadata)
+            self.assertEqual(
+                turn_record(first, job),
+                {
+                    "question": "Who is S1?",
+                    "calls": [("GET http://localhost:8080/fhir/Patient?identifier=S1", "")],
+                    "answer": '["S1"]',
+                    "outcome": "status: completed",
+                },
+            )
+            record = turn_record(failed, job)
+            self.assertEqual((record["answer"], record["calls"]), (None, []))
+            third = asyncio.run(session.ask(FakeAgent, None, "And S2?", "", turn=3))
+            self.assertEqual(third.agent_result.metadata["conversation_turn"], 3)
 
             said = describe(first, job)
             self.assertIn("  GET http://localhost:8080/fhir/Patient?identifier=S1", said)

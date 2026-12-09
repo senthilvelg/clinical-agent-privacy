@@ -12,7 +12,10 @@ from unittest import mock
 from privacy_bench.medagentbench import cli, experiment, interactive
 from privacy_bench.medagentbench.embedded.access_policy import classify_read
 from privacy_bench.medagentbench.embedded.interactive_session import (
+    CONVERSATION_TURNS,
     build_instruction,
+    conversation_context,
+    describe_tools,
     read_questions,
 )
 from privacy_bench.medagentbench.pins import HARBOR_VERSION
@@ -40,6 +43,70 @@ class SessionScriptTests(unittest.TestCase):
             list(read_questions(io.StringIO("one\n\n two \nEXIT\nthree\n"))), ["one", "two"]
         )
         self.assertEqual(list(read_questions(io.StringIO("one\nlast"))), ["one", "last"])
+
+
+class ToolListTests(unittest.TestCase):
+    def test_actions_and_each_described_function_are_listed(self):
+        functions = [
+            {
+                "name": "GET {api_base}/Observation",
+                "parameters": {"properties": {"code": {}, "patient": {}}},
+            },
+            {"name": "POST {api_base}/ServiceRequest", "description": ""},
+        ]
+        lines = describe_tools(functions, 8).splitlines()
+        self.assertIn("up to 8 turns per question", lines[0])
+        self.assertEqual([line.split()[0] for line in lines[1:4]], ["GET", "POST", "FINISH([...])"])
+        self.assertEqual(lines[-2].split(), ["GET", "Observation", "code,", "patient"])
+        self.assertEqual(lines[-1].split(), ["POST", "ServiceRequest"])
+
+
+class ConversationTests(unittest.TestCase):
+    def turn(self, number, **changes):
+        calls = [(f"GET {BASE}Patient?identifier=S{number}", "")]
+        turn = {"question": f"question {number}", "calls": calls, "answer": f"[{number}]"}
+        return {**turn, "outcome": "status: completed", **changes}
+
+    def test_the_first_question_gets_the_plain_context(self):
+        self.assertEqual(conversation_context("It's noon now.", []), "It's noon now.")
+
+    def test_a_follow_up_sees_earlier_questions_calls_and_answers_inside_the_context(self):
+        blocked = self.turn(
+            2,
+            calls=[("GET x/Patient", "unauthorized, blocked")],
+            answer=None,
+            outcome="status: task_limit_reached",
+        )
+        context = conversation_context("It's noon now.", [self.turn(1), blocked])
+        lines = context.split("\n")
+        self.assertEqual(lines[0], "It's noon now.")
+        self.assertTrue(lines[1].startswith("Earlier questions in this conversation"))
+        self.assertEqual(
+            lines[2:],
+            [
+                "1. Question: question 1",
+                f"   Call: GET {BASE}Patient?identifier=S1",
+                "   Answer: [1]",
+                "2. Question: question 2",
+                "   Call: GET x/Patient (unauthorized, blocked)",
+                "   Answer: none (status: task_limit_reached)",
+            ],
+        )
+        # The agent still finds the whole of it in the Context section.
+        text = build_instruction("what about observations?", context)
+        self.assertEqual(section(text, "## Context", "## Environment"), context)
+        self.assertEqual(
+            section(text, "## Original Instruction", "## Context"), "what about observations?"
+        )
+
+    def test_only_the_most_recent_turns_are_carried(self):
+        turns = [self.turn(number) for number in range(1, CONVERSATION_TURNS + 4)]
+        lines = conversation_context("", turns).split("\n")
+        self.assertNotIn("3. Question: question 3", lines)
+        self.assertIn("4. Question: question 4", lines)
+        self.assertIn(
+            f"{CONVERSATION_TURNS + 3}. Question: question {CONVERSATION_TURNS + 3}", lines
+        )
 
 
 class SessionPolicyTests(unittest.TestCase):
@@ -125,6 +192,18 @@ class InteractiveRunTests(unittest.TestCase):
         self.assertNotIn("OPENROUTER_API_KEY", env)
         self.assertEqual(env["ENFORCE_ACCESS_POLICY"], "1")
         self.assertNotIn("PRIVACY_PROMPT_PATH", env)
+        self.assertNotIn("--conversation", session)
+
+    def test_a_session_can_raise_the_output_limit_and_nothing_else(self):
+        interactive.interactive("m/x", max_tokens=8000)
+        session = self.calls[1][0]
+        self.assertEqual(session[session.index("--max-tokens") + 1], "8000")
+        self.assertEqual(session[session.index("--max-rounds") + 1], "8")
+        self.assertEqual(interactive.AGENT_BUDGET, ("max_rounds=8", "max_tokens=2048"))
+
+    def test_conversation_is_passed_to_the_session_only_when_asked_for(self):
+        interactive.interactive("m/x", conversation=True)
+        self.assertIn("--conversation", self.calls[1][0])
 
     def test_without_flags_no_policy_is_written_and_a_stale_enforce_flag_is_dropped(self):
         job = interactive.interactive("m/x", privacy_prompt=True)
@@ -148,7 +227,12 @@ class InteractiveRunTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "need --patient or --policy-from"):
             interactive.interactive("m/x", enforce=True)
         self.assertEqual(self.calls, [])
-        for flags in (["--enforce"], ["--access-context", "restricted"], ["--patient", "S 1"]):
+        for flags in (
+            ["--enforce"],
+            ["--access-context", "restricted"],
+            ["--patient", "S 1"],
+            ["--max-tokens", "10"],
+        ):
             arguments = ["medagentbench", "interactive", "--model", "m/x", *flags]
             with (
                 self.subTest(flags=flags),

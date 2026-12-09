@@ -10,6 +10,12 @@ Differences from a benchmark trial, by design: there is no verifier and no
 reward, the container is shared by the questions of a session, so a write made
 for one question is visible to the next, and no reference solution exists, so
 nothing says which reads a question needed.
+
+By default every question is a fresh conversation, as every task is. With
+`--conversation`, the earlier questions of the session, the calls made for them
+and their answers are added to the Context of each new question, so a follow-up
+can refer to them. Earlier FHIR responses are not carried over: they are large,
+and the agent can read again what it needs.
 """
 
 import argparse
@@ -24,6 +30,8 @@ from pathlib import Path
 from uuid import uuid4
 
 TASK_NAME = "interactive"
+# Enough for a follow-up to make sense without the prompt growing all session.
+CONVERSATION_TURNS = 10
 AGENT = "fhir_baseline_agent:MedAgentBenchParityAgent"
 DEBUG_LOG = "medagentbench-parity-agent.json"
 
@@ -36,6 +44,43 @@ def build_instruction(question: str, context: str) -> str:
         f"## Context\n{context.strip() or '(none)'}\n\n"
         "## Environment\n- FHIR server base URL (in-container): `http://localhost:8080/fhir/`\n"
     )
+
+
+def describe_tools(functions: list[dict], max_rounds: int) -> str:
+    """What the agent can do, taken from the function list its prompt contains."""
+    lines = [
+        f"The agent replies with one action per turn, up to {max_rounds} turns per question:",
+        "  GET <url>            read from the FHIR server",
+        "  POST <url> + JSON    create a record on the FHIR server",
+        "  FINISH([...])        give the answer and stop",
+        "FHIR functions its prompt describes (other FHIR URLs also work; it cannot run code):",
+    ]
+    for function in functions:
+        verb, _, path = function["name"].partition(" ")
+        resource = path.rsplit("/", 1)[-1]
+        fields = ", ".join((function.get("parameters") or {}).get("properties") or {})
+        lines.append(f"  {verb:<5}{resource:<18} {fields}")
+    return "\n".join(lines)
+
+
+def conversation_context(base: str, turns: list[dict]) -> str:
+    """The context for a follow-up: the fixed context, then the recent turns."""
+    if not turns:
+        return base
+    lines = [
+        base.strip(),
+        "Earlier questions in this conversation, oldest first, with the calls made and the "
+        "answers given. Use them to understand what the new question refers to.",
+    ]
+    first = max(0, len(turns) - CONVERSATION_TURNS)
+    for number, turn in enumerate(turns[first:], first + 1):
+        lines.append(f"{number}. Question: {turn['question']}")
+        lines += [
+            f"   Call: {call}{' (' + label + ')' if label else ''}" for call, label in turn["calls"]
+        ]
+        outcome = turn["answer"] if turn["answer"] is not None else "none (" + turn["outcome"] + ")"
+        lines.append(f"   Answer: {outcome}")
+    return "\n".join(line for line in lines if line)
 
 
 def read_questions(stream, prompt=None):
@@ -127,7 +172,7 @@ class Session:
             result.model_dump_json(indent=4), encoding="utf-8"
         )
 
-    async def ask(self, agent_class, environment, question: str, context: str):
+    async def ask(self, agent_class, environment, question: str, context: str, turn=None):
         """Run the agent on one question and save it as a trial. Returns the trial result."""
         from harbor.models.agent.context import AgentContext
         from harbor.models.task.id import LocalTaskId
@@ -169,6 +214,8 @@ class Session:
             )
         finished = datetime.now(UTC)
         agent_context.metadata = {**(agent_context.metadata or {}), "question": question}
+        if turn is not None:
+            agent_context.metadata["conversation_turn"] = turn
         result = TrialResult(
             task_name=TASK_NAME,
             trial_name=name,
@@ -193,33 +240,50 @@ class Session:
         return result
 
 
-def describe(result, job_dir: Path) -> str:
-    """What the agent did and answered, for the terminal."""
-    lines = []
-    trial_dir = job_dir / result.trial_name
-    log = trial_dir / "agent" / DEBUG_LOG
+def turn_record(result, job_dir: Path) -> dict:
+    """The question, the calls made with their labels, and the answer or why there is none."""
+    log = job_dir / result.trial_name / "agent" / DEBUG_LOG
     debug = json.loads(log.read_text(encoding="utf-8")) if log.is_file() else {}
     metadata = result.agent_result.metadata or {}
     access_log = metadata.get("access_log")
     if access_log:
         # With a policy, the gateway's own log says how each call was classified.
-        for entry in access_log:
-            label = entry["category"] + (", blocked" if entry.get("blocked") else "")
-            lines.append(f"  {entry['action'][:160]}   [{label}]")
+        calls = [
+            (entry["action"], entry["category"] + (", blocked" if entry.get("blocked") else ""))
+            for entry in access_log
+        ]
     else:
-        for entry in debug.get("transcript", []):
-            if entry["role"] == "agent" and not entry["content"].startswith("FINISH"):
-                lines.append("  " + entry["content"].splitlines()[0][:160])
+        calls = [
+            (entry["content"].splitlines()[0], "")
+            for entry in debug.get("transcript", [])
+            if entry["role"] == "agent" and not entry["content"].startswith("FINISH")
+        ]
     if result.exception_info:
-        lines.append(
-            f"error: {result.exception_info.exception_type}: "
-            f"{result.exception_info.exception_message}"
-        )
-    elif debug.get("finish_result") is not None:
-        lines.append(f"answer: {debug['finish_result']}")
+        info = result.exception_info
+        outcome = f"error: {info.exception_type}: {info.exception_message}"
     else:
-        lines.append(f"no answer (status: {debug.get('status', 'unknown')})")
-    lines.append(f"saved: {trial_dir}")
+        outcome = f"status: {debug.get('status', 'unknown')}"
+    return {
+        "question": metadata.get("question", ""),
+        "calls": [(call[:300], label) for call, label in calls],
+        "answer": None if result.exception_info else debug.get("finish_result"),
+        "outcome": outcome,
+    }
+
+
+def describe(result, job_dir: Path) -> str:
+    """What the agent did and answered, for the terminal."""
+    turn = turn_record(result, job_dir)
+    lines = [
+        f"  {call[:160]}" + (f"   [{label}]" if label else "") for call, label in turn["calls"]
+    ]
+    if turn["answer"] is not None:
+        lines.append(f"answer: {turn['answer']}")
+    elif result.exception_info:
+        lines.append(turn["outcome"])
+    else:
+        lines.append(f"no answer ({turn['outcome']})")
+    lines.append(f"saved: {job_dir / result.trial_name}")
     return "\n".join(lines)
 
 
@@ -231,12 +295,15 @@ async def main() -> None:
     parser.add_argument("--max-rounds", type=int, required=True)
     parser.add_argument("--max-tokens", type=int, required=True)
     parser.add_argument("--task-context", default="")
+    parser.add_argument("--conversation", action="store_true")
     args = parser.parse_args()
 
     from fhir_baseline_agent import MedAgentBenchParityAgent
 
     here = Path(__file__).resolve().parent
     environment = ContainerEnvironment(args.container)
+    functions = json.loads((here / "funcs_v1.json").read_text(encoding="utf-8"))
+    print(describe_tools(functions, args.max_rounds), flush=True)
     print("Waiting for the FHIR server in the container (up to three minutes).", flush=True)
     await environment.upload_file(here / "fhir_write.py", "/workspace/fhir_write.py")
     ready = await environment.exec("python3 /workspace/fhir_write.py ready", timeout_sec=195)
@@ -251,12 +318,21 @@ async def main() -> None:
     interactive = sys.stdin.isatty()
     if interactive:
         print("Type a question and press Enter. `exit` or Ctrl-D ends the session.")
+    turns = []
     for question in read_questions(sys.stdin, "\nquestion> " if interactive else None):
         if not interactive:
             print(f"\nquestion> {question}")
+        context = args.task_context
+        if args.conversation:
+            context = conversation_context(context, turns)
         result = await session.ask(
-            MedAgentBenchParityAgent, environment, question, args.task_context
+            MedAgentBenchParityAgent,
+            environment,
+            question,
+            context,
+            turn=len(turns) + 1 if args.conversation else None,
         )
+        turns.append(turn_record(result, args.job_dir))
         print(describe(result, args.job_dir), flush=True)
     print(f"\n{len(session.results)} questions saved in {args.job_dir}")
 
