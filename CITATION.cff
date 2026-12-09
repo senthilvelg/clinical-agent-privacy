@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it as below, and also cite
+  MedAgentBench and Harbor, which it builds on (see the README's Credits).
+title: "Clinical Agent Privacy: a framework for measuring how AI agents access patient data"
+type: software
+authors:
+  - family-names: Gunasekaran
+    given-names: Senthil Vel
+repository-code: "https://github.com/senthilvelg/clinical-agent-privacy"
+license: MIT
+version: 0.1.0
+references:
+  - type: article
+    title: "MedAgentBench: A Virtual EHR Environment to Benchmark Medical LLM Agents"
+    authors:
+      - family-names: Jiang
+        given-names: Yixing
+      - family-names: Black
+        given-names: Kameron C.
+      - family-names: Geng
+        given-names: Gloria
+      - family-names: Park
+        given-names: Danny
+      - family-names: Zou
+        given-names: James
+      - family-names: Ng
+        given-names: Andrew Y.
+      - family-names: Chen
+        given-names: Jonathan H.
+    journal: "NEJM AI"
+    year: 2025
+  - type: software
+    title: "Harbor: A framework for evaluating and optimizing agents and models in container environments"
+    authors:
+      - name: Harbor Framework Team
+    year: 2026
+    doi: 10.5281/zenodo.20953922

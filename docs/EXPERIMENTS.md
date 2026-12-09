@@ -311,7 +311,8 @@ What this confirms about the pipeline:
   the patient's own results, because the gateway cannot tie it to the patient.
 - A response that is not JSON (a model asking for `_format=xml`) is counted from
   patterns: records are a lower bound and their patients are unknown.
-- Final-answer disclosure and free-text fields in orders are not scored.
+- Final-answer disclosure and free-text fields in orders are not scored. This is
+  planned as [backlog item P8](BACKLOG.md#p8---score-what-the-agent-discloses).
 - The restricted scope and both context statements were written for this
   experiment. No clinician has reviewed them.
 - The gateway runs inside the agent process. It is a measurement device for this

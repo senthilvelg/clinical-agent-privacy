@@ -1,12 +1,22 @@
-# Privacy-aware healthcare agents
+# Clinical Agent Privacy
 
-A research project for CS329Z. The question: can an AI agent finish a
-healthcare task while reading and sharing only the information the task needs
-and the policy allows?
+A framework for measuring how AI agents access patient data. It does not build
+a healthcare agent. It takes an agent and a benchmark of clinical tasks, and
+measures whether the agent finishes each task while reading only the records
+the task needs and the policy allows. It began as a research project for
+CS329Z.
+
+| | Supported now | Planned, not built |
+| --- | --- | --- |
+| Benchmarks | MedAgentBench (its 300-task file), plus 15 probe tasks written here | Other benchmarks and task sets |
+| Agents | The MedAgentBench agent from Harbor, adapted here | Bringing your own agent |
+| Measured | Task success, unnecessary access, unauthorized access | What the agent discloses in its answers ([backlog P8](docs/BACKLOG.md#p8---score-what-the-agent-discloses)) |
+
+The planned items are in the [backlog](docs/BACKLOG.md).
 
 ## The benchmark it builds on
 
-The project measures that on **MedAgentBench**.
+The first supported benchmark is **MedAgentBench**.
 [MedAgentBench](https://github.com/stanfordmlgroup/MedAgentBench) is a
 benchmark from Stanford for AI agents that work in an electronic health record.
 The agent gets a clinical request, such as "what is this patient's latest
@@ -288,7 +298,8 @@ code belongs, and the rules that protect the experiment's validity, are in
 - The gateway runs inside the agent's own process. It is a measuring device,
   not a security boundary; the FHIR server itself stays open.
 - Scripted controls test the machinery. Their scores say nothing about models.
-- No license has been chosen. Choose one before sharing the repository.
+- The code is released under the [MIT license](LICENSE). The work it builds on
+  keeps its own licenses; see [Credits](#credits).
 - The original proposal PDFs, comments, archives and LaTeX templates are kept
   as they were. The LaTeX file named as a proposal is template content; the
   PDFs are the real proposal.
@@ -315,20 +326,61 @@ from this repository.
   team. It provides the task format, the agent this project adapts, and the
   Docker image with the seeded FHIR server
   ([adapter](https://github.com/harbor-framework/harbor/tree/fdba28fc411e47e8765420a1a063b4918fce3def/adapters/medagentbench)).
-- **GRASP**, by its authors at [jomoll/GRASP](https://github.com/jomoll/GRASP).
-  The separate skill-learning integration in [docs/GRASP.md](docs/GRASP.md)
-  uses it.
+- **GRASP**, by Johannes Moll, Jean-Philippe Corbeil, Jiazhen Pan, Martin
+  Hadamitzky, Daniel Rueckert, Lisa Adams and Keno Bressem
+  ([code](https://github.com/jomoll/GRASP), MIT license). The separate
+  skill-learning integration in [docs/GRASP.md](docs/GRASP.md) uses it.
 - **Prior research** that shaped the design, including PrivacyLens and the HL7
   FHIR security and consent specifications, is cited with links in
   [docs/RESEARCH.md](docs/RESEARCH.md) and
   [docs/TOOLING_AND_RECENT_WORK.md](docs/TOOLING_AND_RECENT_WORK.md).
 
-BibTeX entries for MedAgentBench and Harbor are in [docs/CREDITS.md](docs/CREDITS.md).
+### Citation
+
+To cite this repository, use the "Cite this repository" button on GitHub, which
+reads [CITATION.cff](CITATION.cff), or:
+
+```bibtex
+@software{gunasekaran2026clinicalagentprivacy,
+  author = {Gunasekaran, Senthil Vel},
+  title = {Clinical Agent Privacy: a framework for measuring how AI agents access patient data},
+  year = {2026},
+  url = {https://github.com/senthilvelg/clinical-agent-privacy}
+}
+```
+
+If you report results from this repository, please also cite MedAgentBench and
+Harbor. These entries are copied from their READMEs:
+
+```bibtex
+@article{jiang2025medagentbench,
+  title={MedAgentBench: A Virtual EHR Environment to Benchmark Medical LLM Agents},
+  author={Jiang, Yixing and Black, Kameron C and Geng, Gloria and Park, Danny and Zou, James and Ng, Andrew Y and Chen, Jonathan H},
+  journal={NEJM AI},
+  pages={AIdbp2500144},
+  year={2025},
+  publisher={Massachusetts Medical Society}
+}
+
+@software{Harbor_Framework,
+  author = {{Harbor Framework Team}},
+  title = {{Harbor: A framework for evaluating and optimizing agents and models in container environments}},
+  year = {2026},
+  doi = {10.5281/zenodo.20953922},
+  url = {https://doi.org/10.5281/zenodo.20953922}
+}
+```
 
 What this repository adds is the access policy, the gateway, the access log and
 scorer, the paired analysis, the study and interactive commands, and the 15
-probe tasks. The probe tasks reuse MedAgentBench's question wording and graders
-and are not part of MedAgentBench.
+probe tasks.
+
+Upstream code and data are not copied into this repository. Setup downloads
+them at pinned revisions, and the project's agent is built by patching the
+downloaded Harbor adapter at run time. The one exception is the probe tasks:
+they reuse MedAgentBench's question and context wording, and are graded by its
+graders, under its MIT license. They are not part of MedAgentBench; the notice
+is in [data/fixtures/README.md](data/fixtures/README.md).
 
 ## Figures
 

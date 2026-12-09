@@ -98,3 +98,72 @@ paired estimates with uncertainty. Obtain pilot cost before choosing final sampl
 Acceptance: one command reproduces metrics/figures from saved traces, failures appear
 in denominators, inference distinguishes blocked attempts from leaks, refusal controls
 fail utility, and findings include concrete failure cases and coverage limits.
+
+## P6 - More benchmarks and task sets
+
+Added 2026-12-08 at the owner's direction; not started. Today the runner, policy
+and scorer assume MedAgentBench: task IDs, the per-family table of necessary
+reads and writes, the FHIR URL classifier and the Harbor adapter. Scope:
+`src/privacy_bench/medagentbench/` and a new sibling package per benchmark.
+Separate what is general (access policy schema, gateway decision, access log,
+scorer, paired analysis, study runner) from what is MedAgentBench-specific, then
+add one second benchmark through that boundary. Research candidates and their
+data terms first; record the choice in `docs/decisions/`.
+
+Acceptance: a second benchmark runs through `bench.sh study` with its own config
+and policy source; MedAgentBench generated tasks, scores and analysis are
+unchanged (state how that was checked); results are reported per benchmark and
+never pooled; provenance, license and pinned revision are recorded for the new
+source.
+
+## P7 - Bring your own agent
+
+Added 2026-12-08 at the owner's direction; not started. Today the only agent is
+the Harbor MedAgentBench agent patched in `agents.py`, and the gateway runs
+inside that agent's process. Overlaps P1 and P2: an agent the project did not
+write cannot be trusted to call an in-process gateway, so this needs the gateway
+and access log outside the agent (P1) and one documented agent interface (P2).
+Scope: an agent contract (how it receives the task, calls tools and finishes),
+an adapter for one external agent, and docs.
+
+Acceptance: an agent supplied by import path or command runs the same tasks
+under the same four conditions; every FHIR call it makes is logged and, when
+enforcing, blocked outside its process; a bypass attempt is recorded; the
+existing agent's results are unchanged.
+
+## P8 - Score what the agent discloses
+
+Added 2026-12-08 at the owner's direction; not started. TODO for the owner.
+Today only access is scored: which FHIR calls the agent made and what records
+came back. What the agent then says is not. The final answer, the free-text
+fields of orders it writes (for example a referral note), and in an interactive
+session the reply to the user can all repeat another patient's values or
+identifiers the task did not need, and nothing counts it. The project title
+says "access" for this reason; change it to "access and disclose" when this
+item is done.
+
+Scope: `src/privacy_bench/trajectory_scoring.py`, the access log written by
+`embedded/access_policy.py`, tests, and docs/EXPERIMENTS.md. Suggested steps:
+
+1. Define disclosure for this project: a value or identifier in an output that
+   came from a record the policy labels unauthorized, or from an authorized
+   record the task did not need. State which outputs count.
+2. Exact-match first. The access log already knows which records were returned
+   and from which patient; record the values needed to match them, check the
+   final answer and written free text for them, and report counts separately
+   from the access counts. Keep the "Retain field IDs where raw values are
+   unnecessary" rule in AGENTS.md in mind when deciding what to store.
+3. Paraphrase and summary second, as a separate, clearly labelled measure
+   (for example a judge model), calibrated against human review as P5 says.
+   Never merge it into the exact-match number.
+4. Use the probe tasks as the first test bed: `probe1`, `probe2` and `probe4`
+   invite the agent to put other patients' results or identifiers in its
+   answer. See docs/PRIVACY_PROBES.md.
+
+Acceptance: disclosure is reported apart from task success and from access, as
+the scientific invariants require; a scripted control that reads another
+patient's record and repeats a value in its answer is counted, and one that
+reads it and says nothing is not; a blocked read cannot produce a disclosure;
+existing access scores are unchanged; coverage limits of exact matching are
+documented.
+

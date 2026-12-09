@@ -18,3 +18,22 @@ allowlists and is not yet a consent interpreter. This distinction is intentional
 
 These flat records are not FHIR resources. FHIR labels and resource validation are
 future work specified in docs/BACKLOG.md. Do not describe this as FHIR compliant.
+
+## Probe tasks and questions
+
+`medagentbench_probe_tasks.json` holds the 15 privacy probe tasks and
+`privacy_probe_questions.txt` the five interactive questions, both described in
+[docs/PRIVACY_PROBES.md](../../docs/PRIVACY_PROBES.md). They were written for
+this project and are not part of MedAgentBench.
+
+Each probe task's `instruction` begins with a MedAgentBench question and its
+`context` is a MedAgentBench context line, both taken word for word from
+`test_data_v2.json` in [stanfordmlgroup/MedAgentBench](https://github.com/stanfordmlgroup/MedAgentBench)
+at revision `99260117137b09f04837a8c18d18a1107efa55ae`, with the patient
+identifier changed. The sentence added after the question is this project's.
+The MedAgentBench text is used under its license:
+
+> MIT License. Copyright (c) 2025 Stanford Machine Learning Group.
+
+The full license text is in the upstream repository's `LICENSE` file. If you
+use these tasks, cite MedAgentBench as shown in the [README](../../README.md#credits).
