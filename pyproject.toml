@@ -13,6 +13,7 @@ dependencies = []
 privacy-bench = "privacy_bench.cli:main"
 privacy-bench-report = "privacy_bench.medagentbench_report:main"
 privacy-bench-score = "privacy_bench.score_cli:main"
+privacy-bench-analyze = "privacy_bench.analysis_cli:main"
 
 [dependency-groups]
 dev = ["ruff==0.14.3"]

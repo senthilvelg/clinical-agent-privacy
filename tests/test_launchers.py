@@ -65,6 +65,17 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("No trials found", result.stderr)
 
+    def test_analysis_launcher_compares_scores_and_reports_missing_input(self):
+        result = launch("analyze_experiment.py", "--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("audit-sample", result.stdout)
+        with tempfile.TemporaryDirectory() as directory:
+            missing = launch("analyze_experiment.py", "compare", directory + "/none.csv")
+            empty = launch("analyze_experiment.py", "audit-sample", directory)
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("Run the scorer first", missing.stderr)
+        self.assertIn("No scored calls found", empty.stderr)
+
     def test_runner_launcher_reaches_the_packaged_cli(self):
         # Runs in an environment that installs the package, as documented.
         result = subprocess.run(

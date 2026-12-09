@@ -236,11 +236,13 @@ uv run --locked python scripts/score_trajectories.py jobs/experiment-baseline jo
 ```
 
 The same scorer is installed as `uv run --locked privacy-bench-score`.
+
 To score a single saved Harbor job, pass the directory containing its trial
-subdirectories. Use `--output` to keep its CSV alongside other scores.
+subdirectories. Replace `JOB_NAME` with the saved job's directory name.
+Use `--output` to keep its CSV alongside other scores.
 
 ```sh
-uv run --locked python scripts/score_trajectories.py jobs/medagentbench-paper/<job-name> --output outputs/experiment/baseline.csv
+uv run --locked python scripts/score_trajectories.py jobs/medagentbench-paper/JOB_NAME --output outputs/experiment/baseline.csv
 ```
 
 The scorer writes `outputs/experiment/scores.csv` and prints per-condition
@@ -254,6 +256,53 @@ can be truncated, so Bundle totals are lower bounds; the final-answer numeric
 count is descriptive, not a calibrated leakage metric; and this measures
 access minimization and output surplus, not consent or recipient violations,
 which remain in the synthetic-fixture track.
+
+### Prompt x enforcement, comparison and audit
+
+Definitions and limits are in [the experiment protocol](EXPERIMENTS.md#prompt-x-enforcement-on-medagentbench-2026-12-03).
+Run all four conditions by adding `--conditions baseline privacy enforcement both`
+to the `experiment` command. Then score every condition (the scorer's default
+roots) and compare them task by task:
+
+```sh
+uv run --locked python scripts/score_trajectories.py
+uv run --locked python scripts/analyze_experiment.py compare
+```
+
+`compare` writes `outputs/experiment/analysis.md`: per-task paired differences
+against the baseline with 95% bootstrap intervals over tasks, a table per task
+category, why calls were not necessary, and the tasks whose success changed.
+
+To check the scorer's labels by hand, draw a blind sample, fill in
+`human_category` in `audit_sheet.csv` without opening `audit_key.csv`, and
+compute agreement:
+
+```sh
+uv run --locked python scripts/analyze_experiment.py audit-sample jobs/experiment-baseline jobs/experiment-privacy --size 40
+uv run --locked python scripts/analyze_experiment.py audit-agreement
+```
+
+### Checks that need no model
+
+Scripted controls stand in for a model and exercise Docker, the FHIR server,
+the gateway, the access log and the scorer with no key and no cost. Their
+reward is not meaningful and their rows are not research results:
+
+```sh
+uv run --project tools/harbor --locked python scripts/medagentbench.py experiment --model control/intruder --tasks task4_1 task2_1 --trials 1 --conditions baseline privacy enforcement both
+```
+
+`control/minimal` makes only the reference read, `control/greedy` reads the
+task's own patient broadly, and `control/intruder` reaches outside that patient.
+
+The exposure survey counts, for every task, the records its necessary reads
+return and the records in the same patient's chart. Start the pinned image
+with the FHIR port published, wait for it to answer, then run the survey:
+
+```sh
+docker run -d --name fhir -p 8080:8080 --memory 4g docker.io/alienkevin/medagentbench-harbor@sha256:34f39c0b68c837af39b8e7008bf0d6ab6f862c9595ff24c317db8170d7154b69 bash -lc "sleep infinity"
+uv run --project tools/harbor --locked python scripts/medagentbench.py exposure
+```
 
 ### Print a paper-style MedAgentBench result
 
@@ -374,3 +423,36 @@ outputs/ and jobs/ are ignored to prevent accidental sharing of traces or large
 artifacts. Publish an explicitly reviewed synthetic result bundle with provenance
 and checksums when results exist. The original graded proposal contains identifying
 information; choose what to distribute before making the repository public.
+
+## Running without an OpenRouter key
+
+`--model claude-cli/<model>` (for example `claude-cli/haiku`) sends the agent's
+requests to the Claude Code command line you are signed in to, with its tools,
+MCP servers and settings switched off. It needs no key, but it uses your Claude
+Code allowance. It is not the benchmark's published route: the command line
+ignores `temperature` and `max_tokens` and adds a short context of its own.
+Compare conditions within this route only, and name the route with any result.
+
+## Finishing an interrupted experiment
+
+`experiment` prints nothing you need to keep: each session is a 32-character
+directory name under `jobs/experiment-<condition>/`. To run the slots of a
+session that have no reward yet (interrupted, or failed to launch):
+
+```bash
+uv run --project tools/harbor --locked python scripts/medagentbench.py resume --session <session>
+```
+
+A slot that started but was never graded is deleted and run again, so it is
+scored once.
+
+When a launch fails, the reason is printed at once and kept in two places:
+`plan.json` gets a short `reason` (this package's own refusal message or
+Harbor's exit status), and the slot gets `launch_error.log` with the end of
+Harbor's output, the model key removed. For example, with Docker stopped the log
+reads "Docker daemon is not running. Please start Docker and try again."
+
+Two trials of the same task never run at once, because they share the task
+directory. The second waits for the first to finish and then runs; nothing is
+failed or skipped. A lock left by a killed process is taken over after 45
+minutes, or delete `.trial.lock` in the task directory.

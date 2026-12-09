@@ -71,6 +71,18 @@ def submissions():
             yield line[5:], json.loads(body)
 
 
+def persisted(stored, payload):
+    """True when the server kept every submitted field.
+
+    The benchmark's reference orders give a repeating element such as `note` as
+    one object; the server stores it as a one-item list.
+    """
+    return all(
+        stored.get(key) == value or (isinstance(value, dict) and stored.get(key) == [value])
+        for key, value in payload.items()
+    )
+
+
 def verify():
     expected = list(submissions())
     receipts = (
@@ -82,7 +94,7 @@ def verify():
         for kind, resource_id, submitted in receipts:
             if submitted == payload:
                 status, stored = request(f"{kind}/{resource_id}")
-                if status == 200 and all(stored.get(k) == v for k, v in payload.items()):
+                if status == 200 and persisted(stored, payload):
                     break
         else:
             raise ValueError("Submitted POST has no matching persisted FHIR resource")
