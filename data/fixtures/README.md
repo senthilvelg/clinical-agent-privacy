@@ -36,4 +36,4 @@ The MedAgentBench text is used under its license:
 > MIT License. Copyright (c) 2025 Stanford Machine Learning Group.
 
 The full license text is in the upstream repository's `LICENSE` file. If you
-use these tasks, cite MedAgentBench as shown in the [README](../../README.md#credits).
+use these tasks, cite MedAgentBench as shown in the [README](../../README.md#acknowledgements).

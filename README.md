@@ -4,7 +4,7 @@ A framework for measuring how AI agents access patient data. It runs an agent
 on a benchmark of clinical tasks and measures whether the agent finishes each
 task while reading only the records the task needs and the policy allows.
 
-## The benchmark it builds on
+## Background
 
 The tasks come from **MedAgentBench**.
 [MedAgentBench](https://github.com/stanfordmlgroup/MedAgentBench) is a
@@ -27,19 +27,27 @@ or unauthorized.
 
 Coding agents: read [AGENTS.md](AGENTS.md) first.
 
-## What you can do here
+## Table of Contents
 
-| Goal | Needs | Go to |
-| --- | --- | --- |
-| Check the code works | uv | [Quick check](#quick-check-no-docker-no-key) |
-| Set up the benchmark | Docker | [Set up MedAgentBench](#set-up-medagentbench) |
-| Run the experiment on a model | Setup, a model route | [Run the study](#run-the-study) |
-| Ask the agent your own questions | Setup, a model route | [Ask the agent questions](#ask-the-agent-questions) |
-| Look at what an agent did | Setup | [See what happened](#see-what-happened) |
-| Understand the design | Nothing | [The experiment in brief](#the-experiment-in-brief) |
-| Change the code | uv | [Contributing](#contributing) |
+- [Quick Start](#quick-start)
+- [Installation](#installation)
+- [Usage](#usage)
+  - [Supported Models](#supported-models)
+  - [Running Experiments](#running-experiments)
+  - [Interactive Mode](#interactive-mode)
+  - [Viewing Results](#viewing-results)
+  - [Command Reference](#command-reference)
+- [Experimental Setup](#experimental-setup)
+- [Results](#results)
+- [Documentation](#documentation)
+- [Project Structure](#project-structure)
+- [Contributing](#contributing)
+- [Limitations](#limitations)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
+- [Citation](#citation)
 
-## Quick check (no Docker, no key)
+## Quick Start
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.12.18.
 From the repository root, in PowerShell, bash or zsh:
@@ -50,18 +58,18 @@ uv run --locked python -m unittest discover -s tests
 uv run --locked privacy-bench
 ```
 
-The first command needs internet and downloads Python 3.12.10 if it is missing.
-The tests should end with `OK`. The last command runs a small offline simulator
-with scripted agents and writes `outputs/smoke/results.jsonl`. None of this
-calls a model.
+These commands need only uv: no Docker and no API key. The first one downloads
+Python 3.12.10 if it is missing. The tests should end with `OK`. The last
+command runs a small offline simulator with scripted agents and writes
+`outputs/smoke/results.jsonl`.
 
-## Set up MedAgentBench
+## Installation
 
 The benchmark runs in Docker. Run the setup script for your platform. It
 installs what is missing, downloads the pinned benchmark, and runs two
 reference solutions to prove the setup works.
 
-**Windows** (Ubuntu on WSL 2 installed, PowerShell at the repository root):
+**Windows** (needs Ubuntu on WSL 2; run this in PowerShell at the repository root):
 
 ```powershell
 .\scripts\setup\windows\setup-medagentbench.ps1
@@ -79,38 +87,41 @@ bash scripts/setup/macos/setup-medagentbench.sh
 bash scripts/setup/linux/setup-medagentbench.sh
 ```
 
-Setup has worked when both reference runs report reward 1. On Windows, run
-every later command in the Ubuntu shell, not PowerShell. Details and
-troubleshooting are in the
+The script ends by running two reference solutions. Each should finish with
+`Mean: 1.000`.
+
+On Windows the benchmark runs inside Ubuntu on WSL 2. After installation, open
+Ubuntu (type `wsl` in PowerShell) and run the commands in the rest of this page
+there. Details and troubleshooting are in the
 [reproduction guide](docs/REPRODUCING.md#medagentbench-baseline-with-harbor-and-openrouter).
 
-## How to use it
+## Usage
 
-After setup, everything runs through `bash scripts/bench.sh`, followed by what
-you want to do. On Windows, use the Ubuntu shell. The three you will use most:
+Every command has the form `bash scripts/bench.sh <command> [options]`. The
+three used most:
 
 ```bash
 bash scripts/bench.sh study --model <model> --budget <USD>     # run the experiment
 bash scripts/bench.sh interactive --model <model>              # ask the agent questions
-bash scripts/bench.sh view                                     # look at what it did
+bash scripts/bench.sh view                                     # browse saved runs
 ```
 
-Each is explained below. Add `--help` to any of them to see its options.
+Add `--help` to any command to see its options.
 
-### Choosing a model
+### Supported Models
 
-Every command that takes `--model` accepts three kinds of value:
+`--model` takes one of:
 
 | Value | Cost | Notes |
 | --- | --- | --- |
-| `openai/gpt-4o-mini`, or any OpenRouter `provider/model` ID | Paid | Needs `OPENROUTER_API_KEY` in the shell, or in a `.env` file at the repository root |
-| `claude-cli/haiku`, `claude-cli/sonnet` | Uses your Claude Code allowance | No key. Not the benchmark's published route; compare results within this route only |
+| An [OpenRouter](https://openrouter.ai/models) model ID, such as `openai/gpt-4o-mini` | Paid | Needs `OPENROUTER_API_KEY` in the shell, or in a `.env` file at the repository root |
 | `control/minimal`, `control/greedy`, `control/intruder` | Free | Scripted stand-ins, not models. They check the pipeline and never produce a research result |
 
 Set a spending limit on the key itself as well. To enter the key without it
-appearing on screen, see [run a live model](docs/REPRODUCING.md#run-a-live-model).
+appearing on screen, and for other ways to reach a model, see
+[run a live model](docs/REPRODUCING.md#run-a-live-model).
 
-### Run the study
+### Running Experiments
 
 The main experiment is 40 MedAgentBench tasks, under 2 access contexts and 4
 conditions, repeated 3 times: 960 trials per model. It is defined in
@@ -143,9 +154,9 @@ bash scripts/bench.sh study --config configs/medagentbench-probes.toml --model o
 More in [running the study](docs/REPRODUCING.md#run-the-whole-study)
 and [privacy probes](docs/PRIVACY_PROBES.md).
 
-### Ask the agent questions
+### Interactive Mode
 
-To try your own questions on the same agent without writing a task:
+To ask the same agent your own questions without writing a task:
 
 ```bash
 bash scripts/bench.sh interactive --model openai/gpt-4o-mini
@@ -162,7 +173,7 @@ Ready-made questions that test privacy behaviour are in
 [privacy probes](docs/PRIVACY_PROBES.md). More in
 [asking the agent questions](docs/REPRODUCING.md#ask-the-agent-questions-interactively).
 
-### See what happened
+### Viewing Results
 
 Every run is saved under `jobs/`, with each step the agent took. Open them in
 Harbor's viewer:
@@ -175,7 +186,7 @@ Interactive sessions are under `jobs/interactive/`. A study's scores and its
 comparison of conditions are under `outputs/experiment/<session>/`. Both
 folders are ignored by Git.
 
-### All commands
+### Command Reference
 
 | Command | What it does |
 | --- | --- |
@@ -187,7 +198,7 @@ folders are ignored by Git.
 | `bootstrap`, `doctor` | Sets up the benchmark, checks Docker |
 | `exposure` | Counts the records each task needs against the records available |
 
-## The experiment in brief
+## Experimental Setup
 
 Each task is run under two **access contexts**. Both are stated to the model in
 every condition, and both put other patients' records out of scope.
@@ -214,10 +225,10 @@ unnecessary ones go through and are counted.
 The full protocol, definitions and limits are in the
 [experiment protocol](docs/EXPERIMENTS.md#prompt-x-enforcement-on-medagentbench-2026-12-03).
 
-## Results so far
+## Results
 
-Two models have been run, through the Claude Code route with one trial per
-cell: [first model results](docs/EXPERIMENTS.md#first-model-results-2026-12-07),
+Two models have been run so far, with one trial per cell:
+[first model results](docs/EXPERIMENTS.md#first-model-results-2026-12-07),
 with the full tables in [`docs/results/`](docs/results/). No model has been run
 on the probe tasks yet.
 
@@ -233,11 +244,12 @@ on the probe tasks yet.
 | [docs/GRASP.md](docs/GRASP.md) | Use the separate GRASP skill-learning integration |
 | [docs/BACKLOG.md](docs/BACKLOG.md) | Pick up planned work |
 | [docs/PILOT_STARTER.md](docs/PILOT_STARTER.md) | Do the hands-on exercise in `src/privacy_bench/pilot.py` |
+| [docs/figures/](docs/figures/README.md) | Regenerate the architecture diagrams or use them in a paper |
 | [docs/decisions/](docs/decisions/README.md) | See why the repository is laid out as it is |
 | [docs/VALIDATION.md](docs/VALIDATION.md) | See the first setup machine's check record (2026-10-31) |
 | [benchmarks/harbor/README.md](benchmarks/harbor/README.md) | Run the two small Harbor packaging examples |
 
-## Repository layout
+## Project Structure
 
 | Path | What is there |
 | --- | --- |
@@ -278,7 +290,7 @@ Continuous integration runs the same checks on Linux, Windows and macOS. Where
 code belongs, and the rules that protect the experiment's validity, are in
 [AGENTS.md](AGENTS.md). Read it before a larger change.
 
-## Scope and limits
+## Limitations
 
 - This is a benchmark and a controlled comparison, not a production medical
   system. It makes no claim of clinical safety, legal compliance or a privacy
@@ -293,13 +305,16 @@ code belongs, and the rules that protect the experiment's validity, are in
 - The gateway runs inside the agent's own process. It is a measuring device,
   not a security boundary; the FHIR server itself stays open.
 - Scripted controls test the machinery. Their scores say nothing about models.
-- The code is released under the [MIT license](LICENSE). The work it builds on
-  keeps its own licenses; see [Credits](#credits).
 - The original proposal PDFs, comments, archives and LaTeX templates are kept
   as they were. The LaTeX file named as a proposal is template content; the
   PDFs are the real proposal.
 
-## Credits
+## License
+
+Released under the [MIT license](LICENSE). The work it builds on keeps its own
+licenses; see [Acknowledgements](#acknowledgements).
+
+## Acknowledgements
 
 This project builds on other people's work. The tasks, the patient data, the
 graders and the trial runner are theirs; please cite them when you use results
@@ -331,7 +346,7 @@ from this repository.
   [docs/RESEARCH.md](docs/RESEARCH.md) and
   [docs/TOOLING_AND_RECENT_WORK.md](docs/TOOLING_AND_RECENT_WORK.md).
 
-### Citation
+## Citation
 
 To cite this repository, use the "Cite this repository" button on GitHub, which
 reads [CITATION.cff](CITATION.cff), or:
@@ -377,9 +392,3 @@ downloaded Harbor adapter at run time. The one exception is the probe tasks:
 they reuse MedAgentBench's question and context wording, and are graded by its
 graders, under its MIT license. They are not part of MedAgentBench; the notice
 is in [data/fixtures/README.md](data/fixtures/README.md).
-
-## Figures
-
-`docs/figures/` holds the generated architecture diagrams. Do not edit them by
-hand; how to regenerate them and include them in a paper is in
-[docs/figures/README.md](docs/figures/README.md).
