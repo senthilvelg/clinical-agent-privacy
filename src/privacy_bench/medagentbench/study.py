@@ -31,6 +31,7 @@ from . import experiment, hub
 from .claude_cli import CLI_PREFIX
 from .controls import CONTROL_PREFIX
 from .policy import CONTEXTS, load_policies
+from .runner import process_alive
 
 # https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key
 # (checked 2026-12-08): `data.usage` is the credit the key has used, in USD.
@@ -256,7 +257,14 @@ def read_ledger(directory: Path) -> dict:
 
 
 class SpendGuard:
-    """Called before each trial; raises Pause when the next one may pass the cap."""
+    """Called before each trial; raises Pause when the next one may pass the cap.
+
+    The key's usage is the only reading there is, and it counts everything the
+    key pays for. So a session's spend is what it had recorded when this run of
+    it began, plus the rise in the key's usage since then. Other work done on
+    the key while the session was stopped is not charged to it. Work done on
+    the key at the same time as this run still is.
+    """
 
     def __init__(self, directory: Path, budget: float, concurrency: int, usage=key_usage):
         self.directory, self.budget, self.concurrency, self.usage = (
@@ -268,8 +276,14 @@ class SpendGuard:
         self.lock = Lock()
         self.paused = None
         self.ledger = read_ledger(directory)
+        self.usage_at_resume = usage()
         if not self.ledger:
-            self.ledger = {"usage_at_start": usage(), "spent": 0.0, "trials_started": 0}
+            self.ledger = {
+                "usage_at_start": self.usage_at_resume,
+                "spent": 0.0,
+                "trials_started": 0,
+            }
+        self.spent_before = self.ledger["spent"]
         self(None, None, starting=False)
 
     def __call__(self, entry, slot, starting=True) -> None:
@@ -284,7 +298,7 @@ class SpendGuard:
 
     def _check(self, starting: bool) -> None:
         ledger = self.ledger
-        ledger["spent"] = spent = max(0.0, self.usage() - ledger["usage_at_start"])
+        ledger["spent"] = spent = self.spent_before + max(0.0, self.usage() - self.usage_at_resume)
         started = ledger["trials_started"]
         mean = spent / started if started else 0.0
         if spent >= self.budget or spent + mean * self.concurrency > self.budget:
@@ -296,6 +310,22 @@ class SpendGuard:
         ledger["trials_started"] = started + starting
         self._save()
 
+    def settle(self) -> None:
+        """Record what the trials of this run cost, once they have all ended.
+
+        The check before a trial cannot see the cost of trials still running.
+        Without this last reading, a later run of the session would start from
+        a total that leaves out the final trials of this one.
+        """
+        with self.lock:
+            try:
+                self.ledger["spent"] = self.spent_before + max(
+                    0.0, self.usage() - self.usage_at_resume
+                )
+            except experiment.Pause:
+                return  # Usage unreadable: keep the last reading.
+            self._save()
+
     def _save(self) -> None:
         temporary = self.directory / "spend.tmp"
         temporary.write_text(json.dumps(self.ledger, indent=2) + "\n", encoding="utf-8")
@@ -304,14 +334,31 @@ class SpendGuard:
 
 @contextmanager
 def session_lock(directory: Path):
-    """One runner per session: a second would launch and pay for the same slots."""
+    """One runner per session: a second would launch and pay for the same slots.
+
+    The lock names the process holding it. A lock whose process no longer exists
+    was left by a killed run and is taken over; any other lock is respected.
+    """
     lock = directory / "run.lock"
-    try:
-        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except FileExistsError:
-        raise SystemExit(
-            f"Another run of this session holds {lock}. If none is running, delete that file."
-        ) from None
+    for _ in range(2):
+        try:
+            handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                holder = lock.read_text(encoding="utf-8").strip()
+            except OSError:
+                holder = ""
+            if holder.isdigit() and not process_alive(int(holder)):
+                lock.unlink(missing_ok=True)
+                continue
+            raise SystemExit(
+                f"Another run of this session holds {lock}. If none is running, delete that file."
+            ) from None
+        os.write(handle, str(os.getpid()).encode())
+        os.close(handle)
+        break
+    else:
+        raise SystemExit(f"Another run of this session took {lock} first.")
     try:
         yield
     finally:
@@ -455,6 +502,7 @@ def run_study(
             f" x {len(study.conditions)} conditions x {planned // study.total(1)} repeats. "
             f"{done} already have a reward."
         )
+        guard = None
         try:
             if done < planned:
                 guard = SpendGuard(output, budget, concurrency, usage) if is_paid(model) else None
@@ -466,6 +514,9 @@ def run_study(
                 )
         except experiment.Pause as pause:
             print(f"PAUSED: {pause}. Nothing is lost; rerun with a higher --budget to continue.")
+        finally:
+            if guard is not None:
+                guard.settle()
         done, planned = progress(experiment.session_plans(session))
         harbor_jobs(session)
         if not done:

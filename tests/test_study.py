@@ -110,9 +110,41 @@ class StudyRunTests(unittest.TestCase):
         self.assertEqual(len(self.plans()), 2)
         (ledger,) = self.root.rglob(study.LEDGER)
         saved = json.loads(ledger.read_text(encoding="utf-8"))
-        # Spend is measured from the key's usage when the session began, across runs.
+        # Spend adds up across the runs of a session, the last trial of each included.
         self.assertEqual(saved["usage_at_start"], 5.0)
-        self.assertEqual((saved["spent"], saved["trials_started"]), (3.0, 4))
+        self.assertEqual((saved["spent"], saved["trials_started"]), (4.0, 4))
+
+    def test_other_spending_on_the_key_between_runs_is_not_charged_to_the_session(self):
+        study.run_study(SMALL, "m/x", budget=2.5, usage=self.usage)
+        self.assertEqual(len(self.launched), 2)
+        # Another model's study then spends $50 on the same key.
+        study.run_study(SMALL, "m/x", budget=4, usage=lambda: self.usage() + 50.0)
+        self.assertEqual(len(self.launched), 4)
+        (ledger,) = self.root.rglob(study.LEDGER)
+        self.assertEqual(json.loads(ledger.read_text(encoding="utf-8"))["spent"], 4.0)
+
+    def test_trials_still_running_at_a_pause_are_charged_before_the_next_run(self):
+        bills = {"late": 0.0}
+
+        def usage():
+            return self.usage() + bills["late"]
+
+        real_resume = experiment.resume
+
+        def resume_then_late_bill(*args, **kwargs):
+            try:
+                real_resume(*args, **kwargs)
+            finally:
+                # The trials running when the cap was checked are billed only now.
+                bills["late"] = 0.75
+
+        with mock.patch.object(experiment, "resume", resume_then_late_bill):
+            study.run_study(SMALL, "m/x", budget=2.5, usage=usage)
+        (ledger,) = self.root.rglob(study.LEDGER)
+        self.assertEqual(json.loads(ledger.read_text(encoding="utf-8"))["spent"], 2.75)
+        # The next run starts from $2.75, so a $3 cap leaves no room for a $1 trial.
+        study.run_study(SMALL, "m/x", budget=3, usage=usage)
+        self.assertEqual(len(self.launched), 2)
 
     def test_a_spent_cap_or_an_unreadable_usage_launches_nothing(self):
         study.run_study(SMALL, "m/x", budget=2.5, usage=self.usage)
@@ -235,6 +267,37 @@ class StudyRunTests(unittest.TestCase):
         self.assertIn("Spent $2.00 on 2 started trials ($1.000 each)", text)
         self.assertIn("would cost about $2.00, for $4.00 in all", text)
         self.assertEqual(len(self.launched), 2)
+
+
+class SessionLockTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.lock = Path(directory.name) / "run.lock"
+
+    def test_the_lock_names_its_process_and_is_removed_afterwards(self):
+        with study.session_lock(self.lock.parent):
+            self.assertEqual(self.lock.read_text(encoding="utf-8"), str(study.os.getpid()))
+        self.assertFalse(self.lock.exists())
+
+    def test_a_lock_of_a_process_that_is_gone_is_taken_over(self):
+        self.lock.write_text("4242", encoding="utf-8")
+        with mock.patch.object(study, "process_alive", return_value=False) as alive:
+            with study.session_lock(self.lock.parent):
+                self.assertEqual(self.lock.read_text(encoding="utf-8"), str(study.os.getpid()))
+        alive.assert_called_once_with(4242)
+
+    def test_a_lock_of_a_running_or_unknown_process_is_respected(self):
+        for holder, alive in (("4242", True), ("", False)):
+            with self.subTest(holder=holder):
+                self.lock.write_text(holder, encoding="utf-8")
+                with (
+                    mock.patch.object(study, "process_alive", return_value=alive),
+                    self.assertRaisesRegex(SystemExit, "Another run of this session holds"),
+                ):
+                    with study.session_lock(self.lock.parent):
+                        self.fail("a second run must not start")
+                self.assertTrue(self.lock.exists())
 
 
 class KeyUsageTests(unittest.TestCase):

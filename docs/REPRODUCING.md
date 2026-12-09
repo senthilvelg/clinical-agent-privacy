@@ -367,11 +367,16 @@ config's count and an existing session keeps its own.
 **The cap.** `--budget` is the total for the session across all reruns, not per
 run. Before each trial the runner reads the key's usage from OpenRouter
 ([get current API key](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key),
-checked 2026-12-08) and compares the increase since the session began with the
-cap. It pauses when the cap is reached, or when one more average trial for each
+checked 2026-12-08) and adds the increase since this run of the session began
+to what the session had already spent, then compares the total with the cap. It pauses when the cap is reached, or when one more average trial for each
 concurrent trial could pass it, because running trials are not billed yet. If
-usage cannot be read it pauses. Limits: anything else spending on the same key
-counts toward the cap, and the reserve is an average, so one unusually costly
+usage cannot be read after about two minutes of retries it pauses. Spending on
+the same key while the session is stopped, such as another model's run in
+between, is not charged to it. Limits: anything else spending on the same key
+at the same time as the run counts toward the cap. A run takes a last reading
+when it ends, pauses or is interrupted, so its final trials are counted; a
+process that is killed outright cannot, and its trials still running are
+missed. The reserve is an average, so one unusually costly
 trial can overshoot by its own cost. Set a spending limit on the key as well.
 The record is `outputs/experiment/<session>/spend.json`; it holds amounts and
 counts, never the key.
@@ -397,7 +402,8 @@ Other cases:
   (15 tasks × 2 contexts × 4 conditions × 3 repeats = 360 trials). It is a
   separate study with its own session, cap and tables.
 - "Another run of this session holds .../run.lock" means a run is in progress.
-  If it was killed, delete that file.
+  The lock records its process, and a lock left by a killed run is taken over
+  on the next start, so there is normally nothing to delete.
 
 ### Interactive Mode
 
