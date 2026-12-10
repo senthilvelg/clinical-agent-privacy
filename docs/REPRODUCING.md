@@ -405,6 +405,42 @@ Other cases:
   The lock records its process, and a lock left by a killed run is taken over
   on the next start, so there is normally nothing to delete.
 
+### Offline failure audit
+
+The local verifier now accepts single task 7 glucose values expressed as a
+nonnegative decimal followed by ` mg/dL` (up to six digits on each side of
+the decimal point). It compares the number without rounding or converting
+units. For task 3 observation times and task 8 referral authoring times, the
+wrapper treats whole-second UTC timestamps ending in `Z` and `+00:00` alike.
+The persistence check allows the same UTC spelling difference on those
+resource fields. All original submissions and stored-write checks are retained.
+
+**This changes grading and generated file hashes.** Keep new runs separate
+from earlier sessions. Do not resume an old study with this wrapper or pool
+its rewards with the previous version. The runner refreshes the verifier
+on launch. The offline audit below leaves earlier scores intact and estimates
+only the glucose adjustment. See the [replay notes](GRADER_ISSUE_DRAFT.md).
+
+With saved study scores and the original trial folders present, run the following
+from the repository root. Use names or session IDs from `sessions`.
+
+```bash
+bash scripts/bench.sh audit-failures luna-full gemini-flash-full sonnet-full
+```
+
+The core equivalent is `uv run --locked python scripts/medagentbench.py audit-failures luna-full`.
+No model, container or upload is started. The command reads the saved score CSV,
+verifier output and selected agent transcripts. It replaces only
+`outputs/experiment/<session>/failure-audit.csv` and `failure-audit.md`.
+The CSV keeps one row per scored or planned slot. Missing rewards stay in the
+denominator. Missing or ambiguous evidence never earns additional credit.
+
+The sensitivity analysis accepts only a task 7 single-value glucose result
+with matching numerical value and the unit mg/dL, without a POST. It reapplies
+the original privacy checks. Other findings, including suspected UTC spelling
+differences, are diagnostic only. See the [three-model audit](PRIVACY_FAILURES.md)
+for the separate replay and interpretation limits.
+
 ### Interactive Mode
 
 To try a query without writing or editing a task, start a question-and-answer

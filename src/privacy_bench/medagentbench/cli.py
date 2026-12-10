@@ -7,6 +7,7 @@ from pathlib import Path
 from .agents import prepare_parity_agent
 from .experiment import CONDITIONS, SESSION, experiment, resume
 from .exposure import exposure
+from .failure_audit import run_audit
 from .hub import studies_root, upload
 from .interactive import REFERENCE_CONTEXT, interactive
 from .pins import (
@@ -160,6 +161,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         help="Output limit per model reply for this session (benchmark trials use 2048)",
     )
+    audit = commands.add_parser("audit-failures", help="Audit saved trials offline")
+    audit.add_argument("runs", nargs="+", help="Study names or session IDs")
     commands.add_parser("sessions", help="List study runs: name, model, progress, session ID")
     sender = commands.add_parser(
         "upload", help="Upload a study run to the Harbor platform (publishes it)"
@@ -290,6 +293,12 @@ def main() -> None:
             parser.error(f"No run named {args.run}. `sessions` lists the runs.")
         extra = ["--public"] if args.public else ["--private"] if args.private else []
         raise SystemExit(upload(harbor_command(), harbor_jobs(session), extra))
+    elif args.command == "audit-failures":
+        for run in args.runs:
+            session = find_run(run)
+            if session is None:
+                parser.error(f"No run named {run}")
+            run_audit(session)
     elif args.command == "sessions":
         list_sessions()
     elif args.command == "view":

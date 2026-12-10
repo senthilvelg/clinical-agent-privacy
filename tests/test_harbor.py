@@ -8,6 +8,49 @@ from unittest.mock import AsyncMock, Mock, patch
 
 
 class HarborVerifierTests(unittest.TestCase):
+    def test_local_grading_formats(self):
+        from privacy_bench.medagentbench.embedded.fhir_write import evaluate_for_refsol, persisted
+
+        def evaluate(metadata, answer_path):
+            return json.loads(answer_path.read_text())
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "answer.json"
+
+            def project(task, answer):
+                original = json.dumps(answer)
+                path.write_text(original)
+                graded = evaluate_for_refsol(evaluate, {"task_id": task}, path)
+                self.assertEqual(path.read_text(), original)
+                return graded
+
+            for value, expected in [
+                (["123 mg/dL"], [123]),
+                (["123.0 mg/dL"], [123]),
+                (["191 mg/dL"], [191]),
+                (["123 mmol/L"], ["123 mmol/L"]),
+                (["123 mg/dL", 1], ["123 mg/dL", 1]),
+                (["-1 mg/dL"], ["-1 mg/dL"]),
+            ]:
+                answer = {"result": value, "history": []}
+                self.assertEqual(project("task7_1", answer)["result"], expected)
+                self.assertEqual(project("task6_1", answer), answer)
+
+            for task, kind, field in [
+                ("task3_1", "Observation", "effectiveDateTime"),
+                ("task8_1", "ServiceRequest", "authoredOn"),
+            ]:
+                payload = {"resourceType": kind, field: "2023-11-13T10:15:00Z"}
+                header = f"POST http://localhost:8080/fhir/{kind}\n"
+                event = {"role": "agent", "content": header + json.dumps(payload)}
+                answer = {"history": [event], "result": []}
+                graded = project(task, answer)
+                body = json.loads(graded["history"][0]["content"].split("\n")[1])
+                self.assertEqual(body[field], "2023-11-13T10:15:00+00:00")
+                self.assertEqual(project("task10_1", answer), answer)
+                self.assertTrue(persisted(body, payload))
+                self.assertFalse(persisted({**body, field: "2023-11-13T10:16:00Z"}, payload))
+
     def test_payload_grading_fails_closed(self):
         for task in Path("benchmarks/harbor/tasks").iterdir():
             with self.subTest(task=task.name), tempfile.TemporaryDirectory() as directory:

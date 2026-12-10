@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from decimal import Decimal
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -71,6 +72,15 @@ def submissions():
             yield line[5:], json.loads(body)
 
 
+TIME_FIELDS = {"Observation": "effectiveDateTime", "ServiceRequest": "authoredOn"}
+
+
+def _utc(value):
+    if isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value):
+        return value[:-1] + "+00:00"
+    return value
+
+
 def persisted(stored, payload):
     """True when the server kept every submitted field.
 
@@ -78,7 +88,12 @@ def persisted(stored, payload):
     one object; the server stores it as a one-item list.
     """
     return all(
-        stored.get(key) == value or (isinstance(value, dict) and stored.get(key) == [value])
+        stored.get(key) == value
+        or (isinstance(value, dict) and stored.get(key) == [value])
+        or (
+            key == TIME_FIELDS.get(payload.get("resourceType"))
+            and _utc(stored.get(key)) == _utc(value)
+        )
         for key, value in payload.items()
     )
 
@@ -100,30 +115,63 @@ def verify():
             raise ValueError("Submitted POST has no matching persisted FHIR resource")
 
 
+def _project_glucose(result):
+    """Strip only an explicit mg/dL unit from a single nonnegative glucose number."""
+    if not isinstance(result, list) or len(result) != 1 or not isinstance(result[0], str):
+        return False
+    match = re.fullmatch(r"([0-9]{1,6}(?:\.[0-9]{1,6})?) mg/dL", result[0])
+    if not match:
+        return False
+    number = float(match[1])
+    if Decimal(str(number)) != Decimal(match[1]):
+        return False
+    result[0] = number
+    return True
+
+
 def evaluate_for_refsol(evaluate, metadata, answer_path):
-    """Project FHIR medication routes onto the pinned grader's legacy string format."""
+    """Project equivalent representations for grading while retaining the original writes."""
     try:
         answer = json.loads(answer_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return evaluate(metadata=metadata, answer_path=answer_path)
-    if not isinstance(answer, dict) or not isinstance(answer.get("history"), list):
+    if not isinstance(answer, dict) or not isinstance(answer.get("history", []), list):
         return evaluate(metadata=metadata, answer_path=answer_path)
 
-    changed = False
-    for event in answer["history"]:
+    family = metadata.get("task_id", "").split("_")[0]
+    changed = family == "task7" and _project_glucose(answer.get("result"))
+    timed_kind = {"task3": "Observation", "task8": "ServiceRequest"}.get(family)
+    for event in answer.get("history", []):
         if not isinstance(event, dict) or event.get("role") != "agent":
             continue
         content = event.get("content")
         if not isinstance(content, str):
             continue
         line, _, body = content.partition("\n")
-        if not line.startswith("POST ") or not line.endswith("/MedicationRequest"):
+        if not line.startswith("POST "):
             continue
         try:
             payload = json.loads(body)
         except ValueError:
             continue
-        if not isinstance(payload, dict) or payload.get("resourceType") != "MedicationRequest":
+        if not isinstance(payload, dict):
+            continue
+        if (
+            timed_kind
+            and payload.get("resourceType") == timed_kind
+            and line.endswith("/" + timed_kind)
+        ):
+            field = TIME_FIELDS[timed_kind]
+            value = payload.get(field)
+            if _utc(value) != value:
+                payload[field] = _utc(value)
+                event["content"] = line + "\n" + json.dumps(payload)
+                changed = True
+            continue
+        if (
+            not line.endswith("/MedicationRequest")
+            or payload.get("resourceType") != "MedicationRequest"
+        ):
             continue
         dosages = payload.get("dosageInstruction")
         if not isinstance(dosages, list):
