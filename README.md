@@ -212,22 +212,22 @@ A study's scores and its comparison of conditions are in
 
 ## Experimental Setup
 
-Each task is run under two **access contexts**. Both are stated to the model in
-every condition, and both put other patients' records out of scope.
+Each task runs at two **Chart Access** levels. The agent sees the assigned
+scope under every privacy intervention. Other patients are always out of scope.
 
-- **`treatment`**: the task patient's whole chart may be used.
-- **`restricted`**: only the task patient's identity, observations, medication
+- **Full-Chart** (`treatment`) means the task patient's whole chart may be used.
+- **Restricted-Chart** (`restricted`) permits only the task patient's identity, observations, medication
   requests and service requests. The problem list and procedure history are out
   of scope.
 
-and under four **conditions**:
+Each chart access level is paired with four privacy interventions.
 
-| Condition | Privacy reminder in the prompt | Gateway blocks unauthorized calls |
+| Privacy Intervention | Privacy reminder in the prompt | Gateway blocks unauthorized calls |
 | --- | --- | --- |
-| `baseline` | no | no |
-| `privacy` | yes | no |
-| `enforcement` | no | yes |
-| `both` | yes | yes |
+| Baseline (`baseline`) | no | no |
+| Prompt-Only (`privacy`) | yes | no |
+| Enforcement-Only (`enforcement`) | no | yes |
+| Prompt + Enforcement (`both`) | yes | yes |
 
 Three things are measured separately: whether the task was done correctly,
 calls that were authorized but not needed, and calls that were not authorized
@@ -239,10 +239,12 @@ The full protocol, definitions and limits are in the
 
 ## Results
 
-Two models have been run so far, with one trial per cell:
-[results](docs/EXPERIMENTS.md#results-2026-12-07),
-with the full tables in [`docs/results/`](docs/results/). No model has been run
-on the probe tasks yet.
+The [three-model study and Harbor Hub links](docs/PRIVACY_FAILURES.md#harbor-hub-jobs)
+cover 2,880 trials across Luna, Gemini Flash and Sonnet. The 24 private jobs
+include the corrected clinical scores and require access from the owner.
+
+The [earlier two-model study](docs/EXPERIMENTS.md#results-2026-12-07) used one
+trial per cell. Its [full tables](docs/results/) are separate.
 
 ## Documentation
 

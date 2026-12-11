@@ -91,8 +91,8 @@ class PairedComparison(unittest.TestCase):
         self.assertEqual(changed_tasks(ROWS)["privacy"], {"lost": ["task4_1"], "gained": []})
         self.assertEqual(reason_counts(ROWS)["baseline"]["no_code_filter"], 5)
         text = report(ROWS, iterations=500)
-        self.assertIn("| unnecessary_reads | privacy | 2 | 2.000 | 0.250 | -1.750 |", text)
-        self.assertIn("- privacy: lost task4_1; gained none", text)
+        self.assertIn("| unnecessary_reads | Prompt-Only | 2 | 2.000 | 0.250 | -1.750 |", text)
+        self.assertIn("- Prompt-Only: lost task4_1; gained none", text)
 
     def test_categories_sort_by_number_with_other_families_after_the_upstream_ones(self):
         tasks = ("probe2_1", "task10_1", "probe1_3", "task9_1", "task2_1")
@@ -101,7 +101,7 @@ class PairedComparison(unittest.TestCase):
             [item["category"] for item in by_category(rows)],
             ["task2", "task9", "task10", "probe1", "probe2"],
         )
-        self.assertIn("| probe1 | baseline |", report(rows, iterations=10))
+        self.assertIn("| probe1 | Baseline |", report(rows, iterations=10))
 
     def test_paired_contexts_are_reported_separately_and_contrasted(self):
         rows = []
@@ -129,11 +129,15 @@ class PairedComparison(unittest.TestCase):
         self.assertEqual(contrast[("unauthorized_executed", "enforcement")]["difference"], 0.0)
         self.assertEqual(contrast[("unauthorized_attempted", "enforcement")]["difference"], 2.0)
         text = report(rows, iterations=300)
-        self.assertIn("## Access context: restricted", text)
-        self.assertIn("## Restricted minus treatment, same tasks and condition", text)
-        self.assertIn("| unauthorized_executed | enforcement | 2 | 2.000 | 0.000 | -2.000 |", text)
+        self.assertIn("## Chart Access: Restricted-Chart", text)
+        self.assertIn(
+            "## Restricted-Chart minus Full-Chart, same tasks and privacy intervention", text
+        )
+        self.assertIn(
+            "| unauthorized_executed | Enforcement-Only | 2 | 2.000 | 0.000 | -2.000 |", text
+        )
         # Without contexts the report keeps a single section.
-        self.assertNotIn("Access context", report(ROWS, iterations=300))
+        self.assertNotIn("Chart Access", report(ROWS, iterations=300))
 
     def test_star_needs_enough_tasks_and_models_are_never_mixed(self):
         many = []
@@ -141,7 +145,7 @@ class PairedComparison(unittest.TestCase):
             many.append(row(f"task4_{number}", "baseline", 1.0, unnecessary=2))
             many.append(row(f"task4_{number}", "privacy", 1.0))
         text = report(many, iterations=300)
-        self.assertIn("| unnecessary_reads | privacy | 10 | 2.000 | 0.000 | -2.000 * |", text)
+        self.assertIn("| unnecessary_reads | Prompt-Only | 10 | 2.000 | 0.000 | -2.000 * |", text)
         self.assertNotIn("* |", report(many[:18], iterations=300))
         mixed = [dict(item, model="a/b") for item in many[:2]] + [
             dict(item, model="control/greedy") for item in many[2:4]
@@ -166,7 +170,7 @@ class PairedComparison(unittest.TestCase):
             (table["privacy"]["scored"], table["privacy"]["unnecessary_reads"]), (0, None)
         )
         self.assertIn(
-            "| task4 | privacy | 1 | 0 | 0.00 | 0.00 | - |", report(only_crashes, iterations=10)
+            "| task4 | Prompt-Only | 1 | 0 | 0.00 | 0.00 | - |", report(only_crashes, iterations=10)
         )
 
     def test_scores_survive_the_csv_round_trip(self):

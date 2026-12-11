@@ -26,6 +26,7 @@ from pathlib import Path
 from threading import Lock
 
 from ..analysis import report
+from ..labels import intervention
 from ..trajectory_scoring import score_jobs, write_csv
 from . import experiment, hub
 from .claude_cli import CLI_PREFIX
@@ -392,11 +393,11 @@ def list_sessions() -> None:
                 model,
                 datetime.fromtimestamp(started).strftime("%Y-%m-%d %H:%M"),
                 f"{done}/{planned}",
-                "+".join(plans),
+                ", ".join(intervention(key) for key in plans),
                 session,
             )
         )
-    header = ("NAME", "MODEL", "STARTED", "DONE", "CONDITIONS", "SESSION")
+    header = ("NAME", "MODEL", "STARTED", "DONE", "PRIVACY INTERVENTIONS", "SESSION")
     table = [header, *(row[1:] for row in sorted(rows))]
     widths = [max(len(row[column]) for row in table) for column in range(len(header))]
     for row in table:
@@ -498,8 +499,10 @@ def run_study(
             extend_session(study, plans, trials)
         done, planned = progress(plans)
         print(
-            f"{planned} trials planned: {len(study.tasks)} tasks x {len(study.contexts)} contexts"
-            f" x {len(study.conditions)} conditions x {planned // study.total(1)} repeats. "
+            f"{planned} trials planned: {len(study.tasks)} tasks x "
+            f"{len(study.contexts)} chart access levels"
+            f" x {len(study.conditions)} privacy interventions x "
+            f"{planned // study.total(1)} repeats. "
             f"{done} already have a reward."
         )
         guard = None

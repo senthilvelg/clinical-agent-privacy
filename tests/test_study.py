@@ -244,7 +244,7 @@ class StudyRunTests(unittest.TestCase):
         lines = sys.stdout.getvalue().splitlines()
         named = next(line for line in lines if line.startswith("first-try"))
         self.assertRegex(
-            named, r"control/minimal .* 4/4 +baseline\+privacy +first-try-[0-9a-f]{32}$"
+            named, r"control/minimal .* 4/4 +Baseline, Prompt-Only +first-try-[0-9a-f]{32}$"
         )
         unnamed = next(line for line in lines if " m/x " in line)
         self.assertRegex(unnamed, r"^- .* 0/4 ")

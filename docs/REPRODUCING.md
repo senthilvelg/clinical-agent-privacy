@@ -672,9 +672,17 @@ bash scripts/bench.sh upload luna-full    # send that run to the Harbor platform
 of Harbor jobs, such as `jobs/interactive`.
 
 The viewer can stay open during a run: each trial appears when it finishes.
-A study shows as one Harbor job per condition and access context (eight for
-the main study), named `<run>-<condition>-<context>`, with its finished and
-pending trial counts and mean reward.
+Each Harbor job represents one **Chart Access** level and **Privacy Intervention**.
+The main study produces eight jobs named `<run>-<chart-access>-<intervention>`.
+For example, `luna-full-chart-prompt-only` and
+`luna-restricted-chart-prompt-enforcement` belong to the same `luna-full` run.
+The three original full runs use the short prefixes `luna`, `gemini-flash`
+and `sonnet`. Other run names are preserved. Refreshing a study migrates
+matching old viewer folders in place, retaining job IDs and the original trials.
+
+The [label mapping](../README.md#experimental-setup) changes presentation only.
+Existing configuration, CLI arguments, score columns and session IDs still use
+the same keys. Hub display titles can change independently of archived metadata.
 
 The study runner starts every trial as its own one-trial Harbor job under
 `jobs/experiment-<condition>/<session>/trial-NNNN/`, a layout Harbor does not

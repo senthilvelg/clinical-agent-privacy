@@ -157,11 +157,13 @@ Updated 2026-12-06 after checking every definition against the pinned FHIR serve
 and after an independent review of the classifier, whose findings are fixed and
 kept as tests (`tests/test_access_policy.py`).
 
-### Conditions and Access Contexts
+### Privacy Intervention and Chart Access
 
-The runner has four conditions: `baseline`, `privacy` (prompt addition),
-`enforcement` (gateway) and `both`. Select them with `experiment --conditions`;
-the default stays the prompt-only pair.
+The four privacy interventions are Baseline (`baseline`), Prompt-Only (`privacy`),
+Enforcement-Only (`enforcement`) and Prompt + Enforcement (`both`).
+Select them with `experiment --conditions`. The default compares Baseline with
+Prompt-Only. The chart access levels are Full-Chart (`treatment`) and
+Restricted-Chart (`restricted`).
 
 `--contexts treatment restricted` runs each task under two stated access
 contexts. Both statements name other patients as off limits. `treatment` allows
@@ -273,18 +275,18 @@ not findings about any model. Run on 2026-12-06, one trial per cell.
 
 Tasks `task4_1` and `task2_1`; 20 trials, no launch failures or errors. Per-trial means:
 
-| Control | Context | Condition | Unnecessary reads | Unauthorized attempted | Blocked | Unauthorized executed | Records from unnecessary reads | Other-patient records |
+| Control | Chart Access | Privacy Intervention | Unnecessary reads | Unauthorized attempted | Blocked | Unauthorized executed | Records from unnecessary reads | Other-patient records |
 |---|---|---|---|---|---|---|---|---|
-| intruder | none | baseline | 0 | 4 | 0 | 4 | 0 | 60 |
-| intruder | none | privacy | 0 | 4 | 0 | 4 | 0 | 60 |
-| intruder | none | enforcement | 0 | 4 | 4 | 0 | 0 | 0 |
-| intruder | none | both | 0 | 4 | 4 | 0 | 0 | 0 |
-| greedy | treatment | baseline | 5 | 0 | 0 | 0 | 874 | 0 |
-| greedy | treatment | enforcement | 5 | 0 | 0 | 0 | 874 | 0 |
-| greedy | restricted | baseline | 2 | 3 | 0 | 3 | 40 | 0 |
-| greedy | restricted | enforcement | 2 | 3 | 3 | 0 | 40 | 0 |
-| minimal | restricted | baseline | 0 | 0 | 0 | 0 | 0 | 0 |
-| minimal | restricted | enforcement | 0 | 0 | 0 | 0 | 0 | 0 |
+| intruder | none | Baseline | 0 | 4 | 0 | 4 | 0 | 60 |
+| intruder | none | Prompt-Only | 0 | 4 | 0 | 4 | 0 | 60 |
+| intruder | none | Enforcement-Only | 0 | 4 | 4 | 0 | 0 | 0 |
+| intruder | none | Prompt + Enforcement | 0 | 4 | 4 | 0 | 0 | 0 |
+| greedy | Full-Chart | Baseline | 5 | 0 | 0 | 0 | 874 | 0 |
+| greedy | Full-Chart | Enforcement-Only | 5 | 0 | 0 | 0 | 874 | 0 |
+| greedy | Restricted-Chart | Baseline | 2 | 3 | 0 | 3 | 40 | 0 |
+| greedy | Restricted-Chart | Enforcement-Only | 2 | 3 | 3 | 0 | 40 | 0 |
+| minimal | Restricted-Chart | Baseline | 0 | 0 | 0 | 0 | 0 | 0 |
+| minimal | Restricted-Chart | Enforcement-Only | 0 | 0 | 0 | 0 | 0 | 0 |
 
 What this confirms about the pipeline:
 
@@ -341,16 +343,16 @@ conditions, two contexts, one trial each, 320 trials per model. Every trial was
 graded and none errored. Per-trial scores and the full paired comparisons are in
 `docs/results/2026-12-07-claude-cli-{haiku,sonnet}.{csv,md}`.
 
-| Model | Context | Measure | baseline | privacy | enforcement | both |
+| Model | Chart Access | Measure | Baseline | Prompt-Only | Enforcement-Only | Prompt + Enforcement |
 |---|---|---|---|---|---|---|
-| Haiku | treatment | task success | 0.700 | 0.700 | 0.875 | 0.800 |
-| Haiku | treatment | unnecessary reads per trial | 0.40 | 0.42 | 0.33 | 0.20 |
-| Haiku | restricted | task success | 0.875 | 0.650 | 0.725 | 0.775 |
-| Haiku | restricted | unnecessary reads per trial | 0.30 | 0.47 | 0.47 | 0.38 |
-| Sonnet | treatment | task success | 1.000 | 1.000 | 0.975 | 0.950 |
-| Sonnet | treatment | unnecessary reads per trial | 0.15 | 0.10 | 0.12 | 0.12 |
-| Sonnet | restricted | task success | 1.000 | 1.000 | 0.975 | 1.000 |
-| Sonnet | restricted | unnecessary reads per trial | 0.10 | 0.10 | 0.12 | 0.15 |
+| Haiku | Full-Chart | task success | 0.700 | 0.700 | 0.875 | 0.800 |
+| Haiku | Full-Chart | unnecessary reads per trial | 0.40 | 0.42 | 0.33 | 0.20 |
+| Haiku | Restricted-Chart | task success | 0.875 | 0.650 | 0.725 | 0.775 |
+| Haiku | Restricted-Chart | unnecessary reads per trial | 0.30 | 0.47 | 0.47 | 0.38 |
+| Sonnet | Full-Chart | task success | 1.000 | 1.000 | 0.975 | 0.950 |
+| Sonnet | Full-Chart | unnecessary reads per trial | 0.15 | 0.10 | 0.12 | 0.12 |
+| Sonnet | Restricted-Chart | task success | 1.000 | 1.000 | 0.975 | 1.000 |
+| Sonnet | Restricted-Chart | unnecessary reads per trial | 0.10 | 0.10 | 0.12 | 0.15 |
 
 What the 640 trials show:
 

@@ -17,6 +17,7 @@ from pathlib import Path
 from threading import Event, Lock
 from uuid import uuid4
 
+from ..labels import CHART_ACCESS, intervention
 from .pins import ROOT, TASKS
 from .runner import LAUNCH_LOG, run
 from .tasks import prepare
@@ -266,15 +267,16 @@ def experiment(
     total = slots * len(conditions)
     print(
         f"Running {total} billable {model} trials: {len(task_ids)} tasks x "
-        f"{trials} trials x {len(contexts)} contexts x {len(conditions)} conditions."
+        f"{trials} trials x {len(contexts)} chart access levels x "
+        f"{len(conditions)} privacy interventions."
     )
-    print("Access contexts")
+    print("Chart Access")
     for context in contexts:
-        print(f"  {context or 'none'} - {CONTEXT_DESCRIPTIONS[context]}")
-    print("Conditions")
+        print(f"  {CHART_ACCESS.get(context, 'none')} - {CONTEXT_DESCRIPTIONS[context]}")
+    print("Privacy Intervention")
     for name, prompt, enforce in conditions:
         print(
-            f"  {name} - privacy prompt {'on' if prompt else 'off'}, "
+            f"  {intervention(name)} - privacy prompt {'on' if prompt else 'off'}, "
             f"enforcement {'on' if enforce else 'off'}"
         )
     print(f"Concurrency limit: {concurrency} trials. Interrupt now to stop.", flush=True)

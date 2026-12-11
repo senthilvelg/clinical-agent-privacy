@@ -95,14 +95,18 @@ class PlansWithContexts(unittest.TestCase):
 
         self.assertEqual(sorted(len(plan["trials"]) for plan in plans), [240] * 4)
         summary = output.getvalue()
-        self.assertIn("40 tasks x 3 trials x 2 contexts x 4 conditions", summary)
+        self.assertIn(
+            "40 tasks x 3 trials x 2 chart access levels x 4 privacy interventions", summary
+        )
         self.assertIn("Concurrency limit: 4 trials", summary)
-        self.assertIn("treatment - The task patient's full chart", summary)
-        self.assertIn("restricted - The task patient's identity, results, and orders", summary)
-        self.assertIn("baseline - privacy prompt off, enforcement off", summary)
-        self.assertIn("privacy - privacy prompt on, enforcement off", summary)
-        self.assertIn("enforcement - privacy prompt off, enforcement on", summary)
-        self.assertIn("both - privacy prompt on, enforcement on", summary)
+        self.assertIn("Full-Chart - The task patient's full chart", summary)
+        self.assertIn(
+            "Restricted-Chart - The task patient's identity, results, and orders", summary
+        )
+        self.assertIn("Baseline - privacy prompt off, enforcement off", summary)
+        self.assertIn("Prompt-Only - privacy prompt on, enforcement off", summary)
+        self.assertIn("Enforcement-Only - privacy prompt off, enforcement on", summary)
+        self.assertIn("Prompt + Enforcement - privacy prompt on, enforcement on", summary)
 
     def test_default_plan_keeps_its_original_shape(self):
         plan = build_experiment_plan("m", "baseline", ["task4_1"], 2)

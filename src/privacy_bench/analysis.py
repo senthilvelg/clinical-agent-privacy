@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from statistics import fmean
 
+from .labels import CHART_ACCESS, intervention
+
 # name -> how one scored trial contributes to it
 METRICS = {
     "task_success": lambda row: float(row["reward"] == 1.0),
@@ -196,7 +198,8 @@ def compare_contexts(
 
 
 _TABLE_HEAD = [
-    "| Metric | Condition | Tasks | Reference | Condition mean | Difference | 95% interval "
+    "| Metric | Privacy Intervention | Tasks | Reference | Comparison mean | "
+    "Difference | 95% interval "
     "| Tasks up / down |",
     "|---|---|---|---|---|---|---|---|",
 ]
@@ -208,7 +211,7 @@ def _table(results: list[dict]) -> list[str]:
         excludes_zero = item["low"] > 0 or item["high"] < 0
         mark = " *" if excludes_zero and item["tasks"] >= MIN_TASKS_TO_MARK else ""
         lines.append(
-            f"| {item['metric']} | {item['condition']} | {item['tasks']} | "
+            f"| {item['metric']} | {intervention(item['condition'])} | {item['tasks']} | "
             f"{item['reference']:.3f} | {item['other']:.3f} | {item['difference']:+.3f}{mark} | "
             f"{item['low']:+.3f} to {item['high']:+.3f} | "
             f"{item['improved']} / {item['worsened']} |"
@@ -223,25 +226,26 @@ def _section(rows: list[dict], reference: str, iterations: int, level: str) -> l
         "",
         f"{level} By task category",
         "",
-        "| Category | Condition | Trials | Scored | Task success | Private success "
+        "| Category | Privacy Intervention | Trials | Scored | Task success | Private success "
         "| Unnecessary reads |",
         "|---|---|---|---|---|---|---|",
     ]
     for item in by_category(rows):
         unnecessary = item["unnecessary_reads"]
         lines.append(
-            f"| {item['category']} | {item['condition']} | {item['trials']} | {item['scored']} | "
+            f"| {item['category']} | {intervention(item['condition'])} | "
+            f"{item['trials']} | {item['scored']} | "
             f"{item['task_success']:.2f} | {item['private_success']:.2f} | "
             f"{'-' if unnecessary is None else format(unnecessary, '.2f')} |"
         )
     lines += ["", f"{level} Why calls were not necessary", ""]
     for condition, counts in sorted(reason_counts(rows).items()):
         detail = ", ".join(f"{name} {number}" for name, number in sorted(counts.items()))
-        lines.append(f"- {condition}: {detail}")
-    lines += ["", f"{level} Tasks whose success changed against `{reference}`", ""]
+        lines.append(f"- {intervention(condition)}: {detail}")
+    lines += ["", f"{level} Tasks whose success changed against {intervention(reference)}", ""]
     for condition, change in changed_tasks(rows, reference).items():
         lines.append(
-            f"- {condition}: lost {', '.join(change['lost']) or 'none'}; "
+            f"- {intervention(condition)}: lost {', '.join(change['lost']) or 'none'}; "
             f"gained {', '.join(change['gained']) or 'none'}"
         )
     return lines
@@ -254,10 +258,11 @@ def report(rows: list[dict], reference: str = "baseline", iterations: int = 1000
         raise ValueError("Scores mix several models; compare one at a time: " + ", ".join(models))
     scored = sum(bool(row["policy_source"]) for row in rows)
     lines = [
-        "# Condition comparison",
+        "# Privacy Intervention comparison",
         "",
         f"Model: `{models[0] or 'not recorded'}`. {len(rows)} trials, {scored} scored against "
-        f"a policy. Differences are per task, condition minus `{reference}`, with a 95% "
+        f"a policy. Differences are per task, intervention minus {intervention(reference)}, "
+        "with a 95% "
         f"bootstrap interval over tasks ({iterations} resamples). Task and private success "
         "count every planned trial; access metrics use scored trials only. An interval that "
         f"excludes zero is marked `*` when at least {MIN_TASKS_TO_MARK} tasks are paired.",
@@ -268,13 +273,13 @@ def report(rows: list[dict], reference: str = "baseline", iterations: int = 1000
         return "\n".join(lines + _section(rows, reference, iterations, "##")) + "\n"
     for context in contexts:
         group = [row for row in rows if (row.get("context") or "") == context]
-        lines += [f"## Access context: {context or 'none stated'}", ""]
+        lines += [f"## Chart Access: {CHART_ACCESS.get(context, context or 'none stated')}", ""]
         lines += [*_section(group, reference, iterations, "###"), ""]
     if {"treatment", "restricted"} <= set(contexts):
         lines += [
-            "## Restricted minus treatment, same tasks and condition",
+            "## Restricted-Chart minus Full-Chart, same tasks and privacy intervention",
             "",
-            "Here `Reference` is the treatment context and `Condition mean` the restricted one.",
+            "Here `Reference` is Full-Chart and `Comparison mean` is Restricted-Chart.",
             "",
             *_table(compare_contexts(rows, iterations=iterations)),
             "",

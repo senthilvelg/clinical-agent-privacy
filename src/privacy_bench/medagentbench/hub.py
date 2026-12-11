@@ -5,7 +5,7 @@ under jobs/experiment-<condition>/<session>/trial-NNNN/. Harbor's viewer and
 uploader expect a job folder that holds its trials directly. This module keeps
 such a folder for each run, condition and access context under jobs/studies/:
 
-    jobs/studies/<run>-<condition>-<context>/
+    jobs/studies/<run>-<chart-access>-<privacy-intervention>/
         config.json, result.json     the job summary Harbor reads
         <trial name>/                the trial's files, hard-linked (no second copy)
 
@@ -29,6 +29,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import NAMESPACE_URL, uuid5
 
+from ..labels import CHART_ACCESS, intervention
 from . import experiment
 
 _WRITE = Lock()
@@ -135,7 +136,12 @@ def _link_tree(source: Path, target: Path) -> None:
 
 
 def job_name(label: str, condition: str, context: str | None) -> str:
-    return "-".join(part for part in (label, condition, context) if part)
+    # Shorten only the original three study labels, never an arbitrary user's run name.
+    if label in {"luna-full", "gemini-flash-full", "sonnet-full"}:
+        label = label.removesuffix("-full")
+    access = CHART_ACCESS.get(context, context or "").lower()
+    action = intervention(condition).lower().replace(" + ", "-")
+    return "-".join(part for part in (label, access, action) if part)
 
 
 def refresh_job(session: str, label: str, condition: str, context: str | None) -> Path | None:
@@ -154,7 +160,15 @@ def refresh_job(session: str, label: str, condition: str, context: str | None) -
         return None
     name = job_name(label, condition, context)
     job = studies_root() / name
+    job_id = str(uuid5(NAMESPACE_URL, f"clinical-agent-privacy/{session}/{condition}/{context}"))
+    legacy = studies_root() / "-".join(p for p in (label, condition, context) if p)
     with _WRITE:
+        if job.exists() and (job / "result.json").is_file():
+            if _load(job / "result.json").get("id") != job_id:
+                raise FileExistsError(f"Another study already uses {job}")
+        if not job.exists() and (legacy / "result.json").is_file():
+            if _load(legacy / "result.json").get("id") == job_id:
+                legacy.rename(job)
         job.mkdir(parents=True, exist_ok=True)
         wanted = {trial.name: trial for trial in trials}
         for existing in job.iterdir():
@@ -175,9 +189,6 @@ def refresh_job(session: str, label: str, condition: str, context: str | None) -
         config = _load(trials[0].parent / "config.json")
         config.update(job_name=name, jobs_dir=str(studies_root()), tasks=tasks)
         _save(job / "config.json", config)
-        job_id = str(
-            uuid5(NAMESPACE_URL, f"clinical-agent-privacy/{session}/{condition}/{context}")
-        )
         _save(job / "result.json", _job_result(job_id, results, len(entries)))
     return job
 

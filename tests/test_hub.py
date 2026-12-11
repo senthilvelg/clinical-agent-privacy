@@ -81,7 +81,7 @@ class HarborIndexTests(unittest.TestCase):
         write_trial(self.slot("baseline", 0), "2026-12-09__01-00-00", "task1_1__aaa", 1.0)
         self.assertIsNone(hub.refresh_job(self.session, "demo", "both", "treatment"))
         job = hub.refresh_job(self.session, "demo", "baseline", "treatment")
-        self.assertEqual(job, self.studies / "demo-baseline-treatment")
+        self.assertEqual(job, self.studies / "demo-full-chart-baseline")
         shown = job / "task1_1__aaa"
         # Harbor's viewer refuses a trial that resolves outside its job folder.
         self.assertEqual(shown.resolve().parent, job.resolve())
@@ -106,7 +106,7 @@ class HarborIndexTests(unittest.TestCase):
             ["config.json", "result.json", "task1_1__aaa", "task2_1__bbb"],
         )
         config = json.loads((job / "config.json").read_text(encoding="utf-8"))
-        self.assertEqual(config["job_name"], "demo-baseline-treatment")
+        self.assertEqual(config["job_name"], "demo-full-chart-baseline")
         self.assertEqual(config["tasks"], [{"path": "/tasks/task1_1"}, {"path": "/tasks/task2_1"}])
         done = self.result(job)
         self.assertEqual(done["id"], half["id"])
@@ -152,6 +152,23 @@ class HarborIndexTests(unittest.TestCase):
         self.assertEqual(stopped.exception.code, 0)
         return [call.args[0][1:] for call in started.call_args_list]
 
+    def test_display_names_and_legacy_index(self):
+        self.assertEqual(
+            hub.job_name("luna-full", "both", "restricted"),
+            "luna-restricted-chart-prompt-enforcement",
+        )
+        self.assertEqual(
+            hub.job_name("demo", "privacy", "treatment"), "demo-full-chart-prompt-only"
+        )
+        self.assertEqual(hub.job_name("demo", "enforcement", None), "demo-enforcement-only")
+        write_trial(self.slot("baseline", 0), "2026-12-09__01-00-00", "task1_1__aaa", 1.0)
+        (job,) = hub.refresh_run(self.session, "demo")
+        original = self.result(job)["id"]
+        legacy = job.rename(self.studies / "demo-baseline-treatment")
+        (job,) = hub.refresh_run(self.session, "demo")
+        self.assertFalse(legacy.exists())
+        self.assertEqual(self.result(job)["id"], original)
+
     def test_view_and_upload_take_a_run_name(self):
         write_trial(self.slot("baseline", 0), "2026-12-09__01-00-00", "task1_1__aaa", 1.0)
         self.assertRegex(self.session, r"^demo-[0-9a-f]{32}$")
@@ -162,16 +179,16 @@ class HarborIndexTests(unittest.TestCase):
         self.assertEqual(study.latest_run(), self.session)
 
         self.assertEqual(self.command("view", "demo"), [["view", str(self.studies)]])
-        self.assertTrue((self.studies / "demo-baseline-treatment" / "task1_1__aaa").is_dir())
+        self.assertTrue((self.studies / "demo-full-chart-baseline" / "task1_1__aaa").is_dir())
         # A later look shows trials that finished since, with no step by hand.
         write_trial(self.slot("baseline", 1), "2026-12-09__01-00-00", "task1_1__ccc", 1.0)
         self.assertEqual(self.command("view"), [["view", str(self.studies)]])
-        self.assertTrue((self.studies / "demo-baseline-restricted" / "task1_1__ccc").is_dir())
+        self.assertTrue((self.studies / "demo-restricted-chart-baseline" / "task1_1__ccc").is_dir())
         self.assertEqual(
             self.command("upload", "demo", "--public"),
             [
-                ["upload", str(self.studies / "demo-baseline-treatment"), "--public"],
-                ["upload", str(self.studies / "demo-baseline-restricted"), "--public"],
+                ["upload", str(self.studies / "demo-full-chart-baseline"), "--public"],
+                ["upload", str(self.studies / "demo-restricted-chart-baseline"), "--public"],
             ],
         )
 

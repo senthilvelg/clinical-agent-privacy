@@ -67,13 +67,13 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--task", default="task1_1")
         if name == "run":
             command.add_argument("--model", required=True, help="OpenRouter provider/model ID")
-    ab = commands.add_parser("experiment", help="Privacy prompt and enforcement conditions")
+    ab = commands.add_parser("experiment", help="Compare privacy interventions")
     ab.add_argument(
         "--conditions",
         nargs="+",
         choices=tuple(CONDITIONS),
         default=["baseline", "privacy"],
-        help="Conditions to run; all four give the prompt x enforcement comparison",
+        help="Privacy interventions to run; all four give the prompt x enforcement comparison",
     )
     ab.add_argument(
         "--model",
@@ -86,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--trials",
         type=int,
         default=3,
-        help="Trials per task, context, and condition (default: %(default)s)",
+        help="Trials per task, chart access level and intervention (default: %(default)s)",
     )
     ab.add_argument(
         "--tasks",
@@ -99,7 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         choices=("none", *CONTEXTS),
         default=["none"],
-        help="Access contexts stated to the model; 'treatment restricted' gives the paired design",
+        help="Chart Access: treatment (Full-Chart) or restricted (Restricted-Chart)",
     )
     again = commands.add_parser("resume", help="Finish the unfinished trials of a session")
     again.add_argument("--session", required=True, help="Session ID under jobs/experiment-*")
