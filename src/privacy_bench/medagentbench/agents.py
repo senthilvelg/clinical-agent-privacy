@@ -9,7 +9,8 @@ Two agents come out of this:
 - the parity agent: upstream behaviour plus a readiness check and strict handling
   of unusable model replies;
 - the live agent: the parity agent plus persisted FHIR writes, the single-action
-  protocol, the optional privacy prompt addition and an ATIF trajectory.
+  protocol, the optional privacy prompt addition, the optional enforcement
+  gateway and an ATIF trajectory.
 """
 
 import shutil
@@ -21,6 +22,7 @@ UPSTREAM = HARBOR / "adapters" / "medagentbench"
 FHIR_WRITE = EMBEDDED / "fhir_write.py"
 RESPONSE_HELPER = (EMBEDDED / "response_helpers.py").read_text(encoding="utf-8")
 TRAJECTORY_HELPER = (EMBEDDED / "trajectory_helpers.py").read_text(encoding="utf-8")
+ACCESS_POLICY_HELPER = (EMBEDDED / "access_policy.py").read_text(encoding="utf-8")
 
 # --- Parity agent ---------------------------------------------------------------
 
@@ -92,10 +94,14 @@ TRAJECTORY_THEN_TOTALS = (
 FIRST_MESSAGE = '        llm_history: list[dict[str, str]] = [{"role": "user", "content": prompt}]'
 PROTOCOL_AND_PRIVACY_THEN_FIRST_MESSAGE = (
     '        prompt += "\\n\\n" + ACTION_PROTOCOL\n'
-    "        prompt, privacy_prompt_sha = _apply_privacy_addition(prompt)\n" + FIRST_MESSAGE
+    "        prompt, privacy_prompt_sha = _apply_privacy_addition(prompt)\n"
+    "        access_policy, enforce_policy, access_policy_sha = _load_access_policy()\n"
+    "        access_log, result_pages = [], {}\n"
+    "        prompt = _with_access_context(prompt, access_policy)\n" + FIRST_MESSAGE
 )
 
 # Execute nothing unless the reply is exactly one action; ask the model to resend.
+# When enforcing, an unauthorized call is answered with a denial and never executed.
 DISPATCH = '            if cleaned.startswith("GET"):'
 SINGLE_ACTION_CHECK_THEN_DISPATCH = (
     """            if not _is_single_action(cleaned):
@@ -106,6 +112,18 @@ SINGLE_ACTION_CHECK_THEN_DISPATCH = (
                 continue
 
             final_status = "task_limit_reached"
+            cleaned, placeholder_filled = _fill_api_base(cleaned)
+            if placeholder_filled:
+                transcript[-1]["content"] = llm_history[-1]["content"] = cleaned
+            logged = len(access_log)
+            denial = _gateway(cleaned, access_policy, enforce_policy, access_log, result_pages)
+            if placeholder_filled and len(access_log) > logged:
+                access_log[-1]["placeholder_filled"] = True
+            if denial:
+                transcript.append({"role": "user", "content": denial})
+                llm_history.append({"role": "user", "content": denial})
+                continue
+
 """
     + DISPATCH
 )
@@ -116,9 +134,21 @@ METADATA_WITH_CONDITION = (
     METADATA_BASE_URL
     + '\n            "privacy_prompt_sha256": privacy_prompt_sha,'
     + '\n            "action_protocol": "single-action-retry-v2",'
+    + '\n            "access_policy": access_policy,'
+    + '\n            "access_policy_sha256": access_policy_sha,'
+    + '\n            "enforcement": enforce_policy,'
+    + '\n            "access_log": access_log,'
+)
+
+# Count what each read returned from the full response, before logs truncate it.
+GET_RESULT = "                get_res = await self._send_get_request(environment, get_url)"
+GET_RESULT_THEN_LOG = (
+    GET_RESULT
+    + "\n                _record_get_result(access_log, get_res, access_policy, result_pages)"
 )
 
 LIVE_EDITS = (
+    (GET_RESULT, GET_RESULT_THEN_LOG),
     (SIMULATED_POST, COMMITTED_POST),
     (REPORT_TOTALS, TRAJECTORY_THEN_TOTALS),
     (FIRST_MESSAGE, PROTOCOL_AND_PRIVACY_THEN_FIRST_MESSAGE),
@@ -144,7 +174,8 @@ def parity_agent_source() -> str:
 
 def live_agent_source() -> str:
     """Build the agent used for live trials on top of the parity agent."""
-    return apply_edits(parity_agent_source(), LIVE_EDITS, "write") + TRAJECTORY_HELPER
+    source = apply_edits(parity_agent_source(), LIVE_EDITS, "write")
+    return source + TRAJECTORY_HELPER + ACCESS_POLICY_HELPER
 
 
 def write_agent(directory: Path, filename: str, source: str) -> None:

@@ -35,7 +35,7 @@ if [ "$(uname -m)" = arm64 ]; then
 fi
 
 # Same uv and virtual environment layout as the Windows setup, so
-# scripts/run-medagentbench-pilot.sh works unchanged on both platforms.
+# scripts/bench.sh works unchanged on both platforms.
 uv_dir="$HOME/.local/share/clinical-agent-privacy/uv-0.12.18"
 uv="$uv_dir/uv"
 if [ ! -x "$uv" ]; then
@@ -51,5 +51,5 @@ export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/clinical-agent-privacy/venvs/$
 "$uv" python install 3.12.10
 "$uv" run --project tools/harbor --locked python scripts/medagentbench.py bootstrap
 printf '\nCheck that both new oracle jobs under jobs/ report reward 1 with no trial errors.\n'
-printf 'For a live model trial using this same environment, run this from the repo root:\n'
-printf 'UV_PROJECT_ENVIRONMENT=%q %q run --project tools/harbor --locked python scripts/medagentbench.py run --task task3_1 --model openai/gpt-4o-mini\n' "$UV_PROJECT_ENVIRONMENT" "$uv"
+printf 'Next, from the repo root: bash scripts/bench.sh --help\n'
+printf 'One live model trial: bash scripts/bench.sh run --task task3_1 --model openai/gpt-4o-mini\n'

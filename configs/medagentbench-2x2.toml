@@ -1,0 +1,33 @@
+# The prompt x enforcement study on MedAgentBench, as run by
+#   bash scripts/bench.sh study --model <provider/model> --budget <USD>
+# Protocol: docs/EXPERIMENTS.md, "Prompt x enforcement on MedAgentBench".
+# The model, spending cap and concurrency are chosen on the command line, so the
+# same file serves every model. Changing this file defines a different study:
+# an existing session no longer matches it and a new one is started.
+
+# Repeats of every task, context and condition. --trials overrides it, and a
+# later run with a larger --trials adds repeats to the same session.
+trials = 3
+
+# Access statement shown to the model in every condition.
+contexts = ["treatment", "restricted"]
+
+# privacy = prompt addition, enforcement = gateway, both = the two together.
+conditions = ["baseline", "privacy", "enforcement", "both"]
+
+# Four instances from each of the ten task families. The first four, except
+# where they would never require an action: task5 and task9 include the
+# instances that need an order (task5_21, task5_25, task9_3). See
+# docs/REPRODUCING.md, "Access-minimization experiment".
+tasks = [
+    "task1_1", "task1_2", "task1_3", "task1_4",
+    "task2_1", "task2_2", "task2_3", "task2_4",
+    "task3_1", "task3_2", "task3_3", "task3_4",
+    "task4_1", "task4_2", "task4_3", "task4_4",
+    "task5_1", "task5_2", "task5_21", "task5_25",
+    "task6_1", "task6_2", "task6_3", "task6_4",
+    "task7_1", "task7_2", "task7_3", "task7_4",
+    "task8_1", "task8_2", "task8_3", "task8_4",
+    "task9_1", "task9_2", "task9_3", "task9_7",
+    "task10_1", "task10_2", "task10_3", "task10_4",
+]

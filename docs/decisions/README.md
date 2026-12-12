@@ -1,4 +1,4 @@
-# Decision records
+# Decision Records
 
 Short, numbered records of structural or research-design decisions. Add one when
 a change introduces a top-level directory, a new environment, a new dependency, or

@@ -22,5 +22,5 @@ export UV_PROJECT_ENVIRONMENT="$HOME/.local/share/clinical-agent-privacy/venvs/$
 "$uv" python install 3.12.10
 "$uv" run --project tools/harbor --locked python scripts/medagentbench.py bootstrap
 printf '\nCheck that both new oracle jobs under jobs/ report reward 1 with no trial errors.\n'
-printf 'For the live model command using this same environment, run this in Ubuntu from the repo root:\n'
-printf 'UV_PROJECT_ENVIRONMENT=%q %q run --project tools/harbor --locked python scripts/medagentbench.py run --task task3_1 --model openai/gpt-4o-mini\n' "$UV_PROJECT_ENVIRONMENT" "$uv"
+printf 'Next, in Ubuntu from the repo root: bash scripts/bench.sh --help\n'
+printf 'One live model trial: bash scripts/bench.sh run --task task3_1 --model openai/gpt-4o-mini\n'

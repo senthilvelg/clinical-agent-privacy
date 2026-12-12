@@ -1,10 +1,16 @@
-# GRASP with the Harbor MedAgentBench parity agent
+# GRASP Integration
+
+**Background.** This integration was built in November 2026 to evaluate the
+GRASP paper on self-improving agents. It is separate from the privacy study: GRASP is not
+part of the agent the privacy experiment runs, and nothing in the privacy
+measurement, the study command or the probe tasks uses it. Using it to improve
+the agent is planned as [backlog item P9](BACKLOG.md#p9---improve-the-agent-with-grasp).
 
 Implemented 2026-11-11 as a scoped P2 runner integration plus P5 split/reporting
 support. This does not complete the privacy-enforcement four-condition experiment.
 No model calls, Docker runs, or dataset acquisitions are needed for the offline demo.
 
-## Pinned sources and lifecycle
+## Sources and Lifecycle
 
 GRASP is pinned to `9d7d125a3e9b46ed591692475eb07aff4ae67d34` in the separate
 `tools/harbor/pyproject.toml` and regenerated `tools/harbor/uv.lock`. It adds only
@@ -55,7 +61,7 @@ The native agent reads metadata to resolve the verifier FHIR base; it does not i
 that metadata into the prompt. This remains the existing cooperative parity trust
 model, not a new security isolation guarantee.
 
-## Selector and bounded learning
+## Skill Selection and Learning
 
 The pinned upstream `SkillAwareAgent` is used directly for selection/rendering:
 recent 12,000 characters; tags, names, descriptions and When to Use text; stable
@@ -96,11 +102,11 @@ Upstream can probe the first development batch itself using fresh executions whe
 there are no earlier batches. Such probes are development data, not held-out test
 evidence. Validation selects checkpoints; test results never edit or select skills.
 
-## Split manifest decision
+## Data Split
 
 `data/fixtures/grasp_splits.synthetic.json` is the versioned **offline-only** manifest.
 The real experimental split is intentionally not selected. Before a live pilot,
-the owner must review explicit dev/val/test task IDs and group patients, contextual
+the maintainer must review explicit dev/val/test task IDs and group patients, contextual
 pairs and source families without consulting previous pass/fail outcomes.
 
 A real manifest follows the same schema, sets `synthetic` to false, gives a new
@@ -109,11 +115,11 @@ version string, and uses actual task IDs. Each sample permits only `id`, optiona
 task IDs must be globally unique; patient and pair IDs cannot cross splits. The
 adapter also checks `tests/task_metadata.json`'s `eval_MRN` when available, even if
 the manifest omitted patient identity. Null MRNs/name-and-DOB tasks and template
-family grouping still require owner review; the adapter cannot infer every identity.
+family grouping still require the maintainer's review; the adapter cannot infer every identity.
 These checks occur on the evaluator side and never expose metadata to the model.
 Live entry points reject the synthetic manifest.
 
-## Offline reproduction
+## Offline Demo
 
 Run from the repository root with Python 3.12.10 and uv 0.12.18. On Windows use
 Ubuntu under WSL 2 for the Harbor environment and keep it separate from the Windows
@@ -141,21 +147,21 @@ tool/POST semantics and retry parity, role/tool-call preservation, no cumulative
 injection, top-three/skeleton selection, split overlap, metadata patient grouping,
 frozen tamper detection, bounds, and visible failed/timed-out/ungraded outcomes.
 
-## Development and frozen commands (require future spend authorization)
+## Development and Evaluation Commands
 
 No live commands below were executed for this integration. First follow the host
 bootstrap guide, run both oracles and inspect their rewards/exceptions. Docker/WSL
 installation or first-launch integration may require administrator access or user
 interaction. Prepared tasks must be the original parity tasks, not the committed-write
 extension. Set `OPENROUTER_API_KEY` in the invoking shell; this integration does not
-autoload `.env`. Review the model and spend budget with the owner before running.
+autoload `.env`. Agree the model and spending budget with the maintainer before running.
 
 ```sh
 uv run --project tools/harbor --locked python -B -m scripts.grasp_medagentbench develop --config configs/grasp-development.json --manifest configs/grasp-splits.reviewed.json --output outputs/grasp-dev-01
 uv run --project tools/harbor --locked python -B -m scripts.grasp_medagentbench evaluate --config configs/grasp-evaluation.json --manifest configs/grasp-splits.reviewed.json --library outputs/grasp-dev-01/selected-library.json --output outputs/grasp-test-01
 ```
 
-`configs/grasp-splits.reviewed.json` is an owner-authored prerequisite, not a supplied
+`configs/grasp-splits.reviewed.json` is a prerequisite the maintainer writes, not a supplied
 experimental split. Keep the executor model/configuration identical when comparing
 libraries or the baseline. Example configs use a model alias; an authorized pilot
 must record/provider-pin an available snapshot or acknowledge routing/version drift.
@@ -166,7 +172,7 @@ configuration, constructs no updater or mutable learned repository, and hashes t
 source file/content before and after. Its in-memory snapshot is copied into each
 isolated executor. Any external modification fails the evaluation and is reported.
 
-## Artifacts and verification limits
+## Output Files and Limitations
 
 All run artifacts live under outputs/ or jobs/; existing runs are never rewritten.
 `provenance.json` records revisions, both dependency-lock hashes, model config,

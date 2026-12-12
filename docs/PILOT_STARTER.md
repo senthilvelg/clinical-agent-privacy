@@ -1,4 +1,4 @@
-# First privacy pilot implementation exercise
+# Pilot Exercise
 
 Start with the TODOs in `src/privacy_bench/pilot.py`. Add your first pair in a
 separate fixture file. The existing smoke command continues to use its original

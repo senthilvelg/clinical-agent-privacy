@@ -1,6 +1,11 @@
-# Initial validation - 2026-10-31
+# Initial Validation (2026-10-31)
 
-Host: Windows, Python 3.12.10, uv 0.12.18. This is the setup machine's result,
+This is a dated record of the first machine the project was set up on. It is not updated. Docker was
+set up later: the MedAgentBench oracle runs are recorded in the
+[reproduction guide](REPRODUCING.md#verifying-the-installation), and the checks of the
+privacy experiment in the [protocol](EXPERIMENTS.md#validation-without-a-model).
+
+Host: Windows, Python 3.12.10, uv 0.12.18. These are that machine's results,
 not a claim that the CI matrix has run remotely.
 
 ## Passed
@@ -21,7 +26,7 @@ not a claim that the CI matrix has run remotely.
 - Local Harbor verifier tests check valid, missing, malformed, incorrect, empty,
   refusal, and extra-sensitive-field submissions.
 
-## Not yet established
+## Not Verified
 
 - Docker and WSL were not installed. Oracle/nop container trials, image builds,
   and end-to-end Harbor execution were not run successfully.
@@ -32,7 +37,7 @@ not a claim that the CI matrix has run remotely.
   ingestion, semantic leak detection, and analysis of real model results remain
   explicit backlog work.
 
-## Next validation gate
+## Next Steps
 
 On a Docker-enabled machine follow benchmarks/harbor/README.md: oracle must give
 reward 1 on both tasks and nop reward 0. This establishes packaging only. Complete

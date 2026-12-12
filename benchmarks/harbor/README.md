@@ -1,4 +1,4 @@
-# Harbor integration: task-format smoke only
+# Harbor Task-Format Example
 
 The two self-contained tasks check context-dependent JSON payload construction.
 They do **not** implement the medical tool service, measure unnecessary reads, or
@@ -7,7 +7,7 @@ available in the sandbox, so these tasks cannot measure access minimization.
 They are quick checks for Harbor packaging and verification before the integration
 in docs/BACKLOG.md. Their rewards must never be reported as healthcare privacy results.
 
-## Install the separately locked runner
+## Installation
 
 From the project root, with Python 3.12.10, uv 0.12.18 and Docker running:
 
@@ -31,7 +31,7 @@ preferred target for full Harbor integration; use the same commands there. Follo
 On macOS use Docker Desktop; on Linux use Docker Engine with Compose support.
 Do not assume the offline CI proves Docker/Harbor works on all platforms.
 
-## Maintain
+## Maintenance
 
 Edit scripts/build_harbor_tasks.py, then regenerate from the root:
 
@@ -51,8 +51,10 @@ oracle and nop again. The shared verifier and agent-editable files are appropria
 only for these cooperative smoke checks. Production research tasks need independent
 tool state and evaluator-owned traces, as specified in docs/EXPERIMENTS.md.
 
-## Verification status on the setup machine
+## Verification Status
 
-Docker and WSL were absent during initial setup. Verifier logic and task schema can
-be checked locally, but no end-to-end container trial is claimed. See
-docs/VALIDATION.md for actual commands and outcomes.
+Docker and WSL were absent during initial setup on 2026-10-31. Verifier logic and
+task schema were checked locally; see docs/VALIDATION.md for the commands and
+outcomes. Docker has since been set up for the MedAgentBench baseline, but no
+container run of these two tasks is recorded, so no end-to-end result is claimed
+for them. Run the commands above to check.
