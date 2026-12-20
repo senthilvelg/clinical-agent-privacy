@@ -7,6 +7,7 @@ from pathlib import Path
 
 from privacy_bench.analysis import AUDIT_COLUMNS, agreement, audit_sample, load_scores, report
 from privacy_bench.medagentbench.policy import TASK_DATA, load_policies
+from privacy_bench.study_results import read_study, render
 from privacy_bench.trajectory_scoring import condition_name, trial_entries
 
 
@@ -58,6 +59,8 @@ def read_rows(path: Path) -> list[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    study = commands.add_parser("table3", help="Reproduce the December study and paired intervals")
+    study.add_argument("--output", type=Path, default=Path("outputs/experiment/table3.md"))
     compare = commands.add_parser("compare", help="Paired differences against a reference")
     compare.add_argument(
         "scores", type=Path, nargs="?", default=Path("outputs/experiment/scores.csv")
@@ -75,7 +78,13 @@ def main() -> None:
     check.add_argument("directory", type=Path, nargs="?", default=Path("outputs/experiment/audit"))
     args = parser.parse_args()
 
-    if args.command == "compare":
+    if args.command == "table3":
+        models = read_study(Path("docs/results"), Path("configs/medagentbench-2x2.toml"))
+        table = render(models)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(table, encoding="utf-8", newline="\n")
+        print(f"Wrote {args.output}")
+    elif args.command == "compare":
         if not args.scores.is_file():
             raise SystemExit(f"Missing {args.scores}. Run the scorer first.")
         rows = load_scores(args.scores)

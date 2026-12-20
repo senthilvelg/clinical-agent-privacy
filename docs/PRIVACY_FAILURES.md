@@ -6,6 +6,10 @@ The [study](../configs/medagentbench-2x2.toml) covered 40 upstream MedAgentBench
 
 ## Harbor Hub jobs
 
+The [offline report](results/2026-12-table3.md) reproduces Table 3 and adds paired
+intervals for both chart access and privacy interventions. The
+[trial tables and reproduction instructions](results/2026-12-study.md) are public.
+
 Each link opens a private job and requires access from the owner. Each cell shows
 clinical passes out of 120 trials (40 tasks × 3 repetitions). The downloaded
 `README.md` explains the offline review of glucose units and equivalent UTC
