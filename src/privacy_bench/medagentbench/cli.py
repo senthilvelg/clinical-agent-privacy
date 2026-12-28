@@ -187,7 +187,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def require_model(parser: argparse.ArgumentParser, model: str) -> None:
     if not re.fullmatch(MODEL_ID, model):
-        parser.error("Use an OpenRouter provider/model ID, such as openai/gpt-4o-mini.")
+        parser.error(
+            "Use an OpenRouter provider/model ID, such as openai/gpt-4o-mini,"
+            " or local/<name> for your own server."
+        )
 
 
 def run_experiment(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:

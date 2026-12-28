@@ -31,6 +31,7 @@ from ..trajectory_scoring import score_jobs, write_csv
 from . import experiment, hub
 from .claude_cli import CLI_PREFIX
 from .controls import CONTROL_PREFIX
+from .local_model import LOCAL_PREFIX
 from .policy import CONTEXTS, load_policies
 from .runner import process_alive
 
@@ -89,7 +90,7 @@ def load_study(path: Path) -> Study:
 
 
 def is_paid(model: str) -> bool:
-    return not model.startswith((CONTROL_PREFIX, CLI_PREFIX))
+    return not model.startswith((CONTROL_PREFIX, CLI_PREFIX, LOCAL_PREFIX))
 
 
 def _repeats(study: Study, plan: dict) -> int | None:
