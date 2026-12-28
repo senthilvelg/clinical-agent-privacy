@@ -14,6 +14,7 @@ from pathlib import Path
 from .agents import prepare_live_agent
 from .claude_cli import CLI_PREFIX, cli_endpoint
 from .controls import CONTROL_PREFIX, CONTROLS, control_endpoint
+from .local_model import LOCAL_PREFIX, local_endpoint_for
 from .pins import AGENT, HARBOR, HARBOR_REVISION, HARBOR_VERSION, IMAGE, ROOT, TASKS
 from .policy import write_policy
 from .sources import check_revision
@@ -140,6 +141,9 @@ def model_route(model: str, env: dict):
     elif model.startswith(CLI_PREFIX):
         # Served locally by the Claude Code login; no key is read or sent.
         key, local = "claude-cli", cli_endpoint
+    elif model.startswith(LOCAL_PREFIX):
+        # Relayed to the owner's own server; no OpenRouter key is read or sent.
+        key, local = "local-model", local_endpoint_for(env)
     elif not key:
         raise SystemExit("Set OPENROUTER_API_KEY in your shell before running a model.")
     env["OPENAI_API_KEY"] = key

@@ -714,6 +714,36 @@ Code allowance. It is not the benchmark's published route: the command line
 ignores `temperature` and `max_tokens` and adds a short context of its own.
 Compare conditions within this route only, and name the route with any result.
 
+## Running a Model on Your Own Server
+
+`--model local/<name>` sends the agent's requests to an OpenAI-compatible server
+you run, such as vLLM on a DGX Spark. Set `LOCAL_MODEL_URL` to its API base, and
+start the server so that it serves the model as `<name>`:
+
+```bash
+vllm serve <hugging-face-id> --served-model-name qwen4-35b-a3b --port 8000
+```
+
+```bash
+export LOCAL_MODEL_URL=http://<spark-host>:8000/v1
+```
+
+```bash
+bash scripts/bench.sh study --model local/qwen4-35b-a3b ...
+```
+
+The route reads no OpenRouter key and sends nothing to OpenRouter. A study on it
+needs no `--budget`, because there is no per-call charge to cap. If the server
+was started with `--api-key`, set `LOCAL_MODEL_KEY` too. It is sent only to
+`LOCAL_MODEL_URL` and is taken out of the agent's environment.
+
+The relay changes only the model name in each request. The server's chat
+template and its sampling defaults for any field the agent leaves out still
+apply. Record the server and its version, the model's Hugging Face revision and
+its quantization with every result. Data sent to this route stays on your
+server, but that alone does not satisfy a dataset's use terms. See
+[docs/RESEARCH.md](RESEARCH.md) for PhysicianBench.
+
 ## Resuming an Interrupted Experiment
 
 `experiment` prints nothing you need to keep: each session is a
